@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>换房作战台 · 上海保租房</title>
+<link rel="stylesheet" href="style.css">
+<meta name="description" content="上海保租房换房作战台：免登录公开浏览房源，可选手动登录云账号同步偏好与高德 Key。">
+<script src="config.js"></script>
+</head>
+<body>
+
+<div id="loginView" class="login-mask hidden">
+  <div class="login-dialog card">
+    <button id="btnCloseLogin" class="modal-close" type="button" aria-label="关闭登录">×</button>
+    <h2>登录 / 注册云账号</h2>
+    <p class="note">不登录也能浏览全部公开房源。登录后你的<strong>选房偏好、高德 Key、通勤缓存、房龄核实</strong>会保存在你自己的云账号下，按账号隔离并支持换设备同步。</p>
+    <div class="row" style="margin:10px 0">
+      <button id="tabPhone" class="primary" type="button">手机号登录</button>
+      <button id="tabEmail" type="button">邮箱登录</button>
+    </div>
+    <div id="phoneForm">
+      <label>11 位手机号</label>
+      <input id="phoneInput" inputmode="numeric" placeholder="请输入 11 位手机号">
+      <div id="phoneErr" class="err"></div>
+      <div class="row" style="margin-top:8px"><button id="sendPhone" type="button">获取验证码</button></div>
+      <label>验证码</label>
+      <input id="phoneCode" inputmode="numeric" placeholder="收到的验证码">
+    </div>
+    <div id="emailForm" class="hidden">
+      <label>邮箱</label>
+      <input id="emailInput" type="email" placeholder="name@example.com">
+      <div id="emailErr" class="err"></div>
+      <div class="row" style="margin-top:8px"><button id="sendEmail" type="button">获取验证码</button></div>
+      <label>验证码</label>
+      <input id="emailCode" inputmode="numeric" placeholder="收到的验证码">
+    </div>
+    <div id="loginErr" class="err" style="margin-top:8px"></div>
+    <button id="submitOtp" class="primary" style="width:100%;margin-top:10px" type="button">登录 / 注册</button>
+    <p class="note" style="margin-top:10px;font-size:12px">首次用手机号或邮箱完成验证码验证即自动注册新账号；再次验证为登录。点右上角 × 或弹窗外区域可随时关闭，继续免登录浏览。</p>
+  </div>
+</div>
+
+<div id="appView">
+  <div class="topbar">
+    <div class="brand">换房作战台<small id="activeProfileLabel">加载中…</small></div>
+    <div class="row" style="align-items:center">
+      <span id="userBadge" class="user-pill">本机模式 · 免登录</span>
+      <button id="btnLogin" class="primary" type="button">登录/注册 · 云端同步</button>
+      <button id="btnReload" type="button">重新加载</button>
+      <button id="btnLogout" class="hidden" type="button">退出</button>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="tabs">
+      <button data-tab="rec" class="on" type="button">推荐</button>
+      <button data-tab="search" type="button">找房</button>
+      <button data-tab="changes" type="button">异动 <span id="tabChangeDot" class="dot hidden">0</span></button>
+      <button data-tab="launch" type="button">首发预告 <span id="tabLaunchDot" class="dot hidden">0</span></button>
+      <button data-tab="settings" type="button">设置</button>
+    </div>
+    <div id="globalMsg" class="note"></div>
+
+    <!-- 推荐 -->
+    <section id="tab-rec">
+      <div class="card hero">
+        <div class="hero-top">
+          <div class="hero-left">
+            <h2 id="recTitle">今天能抢什么</h2>
+            <div id="heroSub" class="note"></div>
+          </div>
+          <div class="hero-nums">
+            <div class="hn ok"><b id="statReady">0</b><span>可抢</span></div>
+            <div class="hn warn"><b id="statWatch">0</b><span>蹲守</span></div>
+            <div class="hn info"><b id="statNew">0</b><span>新放出</span></div>
+          </div>
+        </div>
+        <div id="heroNotice" class="note"></div>
+        <div class="toolbar">
+          <div class="seg" id="recSeg">
+            <button data-rec="ready" class="on" type="button">可抢 <b id="segReady">0</b></button>
+            <button data-rec="watch" type="button">蹲守 <b id="segWatch">0</b></button>
+            <button data-rec="new" type="button">新放出 <b id="segNew">0</b></button>
+            <button data-rec="bg" type="button">较远 <b id="segBg">0</b></button>
+          </div>
+          <select id="recSort" class="sortsel">
+            <option value="smart">推荐排序（通勤→可租→租金）</option>
+            <option value="avail">可租套数最多</option>
+            <option value="dist">距离最近</option>
+            <option value="rent">月租起价最低</option>
+            <option value="area">面积最大</option>
+          </select>
+        </div>
+      </div>
+      <div id="recList"></div>
+      <div class="card note" id="recHint"></div>
+    </section>
+
+    <!-- 找房 -->
+    <section id="tab-search" class="hidden">
+      <div class="card">
+        <h2>找房 <span id="searchCount" class="badge">0</span></h2>
+        <div class="filterbar">
+          <input id="sQ" placeholder="搜项目 / 区 / 户型 / 地址">
+          <select id="sDistrict">
+            <option value="">全部区（按偏好排除区过滤）</option>
+            <option value="__t1">一档区（杨浦/虹口/黄浦/静安/普陀/宝山）</option>
+            <option value="__t2">二档区（长宁/徐汇/浦东）</option>
+          </select>
+          <select id="sBed">
+            <option value="">全部户型</option>
+            <option value="二房">二房</option>
+            <option value="三房">三房</option>
+            <option value="一房">一房</option>
+            <option value="单间">单间</option>
+          </select>
+          <input id="sMinArea" type="number" step="1" placeholder="面积≥" value="60">
+          <select id="sAreaRule" title="面积区间筛选口径">
+            <option value="low">面积下限≥门槛</option>
+            <option value="high">面积上限≥门槛</option>
+          </select>
+          <input id="sMaxRent" type="number" step="100" placeholder="月租≤" value="7000">
+          <label class="chk"><input type="checkbox" id="sAvail"> 只看有房</label>
+          <select id="sSort" class="sortsel">
+            <option value="smart">推荐排序</option>
+            <option value="avail">可租套数最多</option>
+            <option value="dist">距离最近</option>
+            <option value="rent">月租起价最低</option>
+            <option value="area">面积最大</option>
+            <option value="diff">与现住差额最小</option>
+          </select>
+          <button id="sReset" type="button">重置</button>
+          <button id="sExport" type="button">导出CSV</button>
+        </div>
+        <div class="scroll"><div id="searchTable"></div></div>
+        <div id="searchNote" class="note"></div>
+      </div>
+    </section>
+
+    <!-- 异动 -->
+    <section id="tab-changes" class="hidden">
+      <div class="card">
+        <h2>本轮异动 <span id="chgRange" class="badge info"></span></h2>
+        <div id="chgSummary" class="chg-summary"></div>
+        <div class="filterbar" style="align-items:center">
+          <label class="chk">对比基准：
+            <select id="chgCompare">
+              <option value="prev">较上一轮</option>
+              <option value="day">较今日早间</option>
+            </select>
+          </label>
+          <label class="chk"><input type="checkbox" id="chgFocus" checked> <span id="chgFocusLabel">只看目标户型且面积未明显低于门槛</span></label>
+          <label class="chk"><input type="checkbox" id="chgAvailOnly"> 只看余量与上下架变化</label>
+        </div>
+        <div id="chgList"></div>
+      </div>
+    </section>
+
+    <!-- 首发预告 -->
+    <section id="tab-launch" class="hidden">
+      <div class="card">
+        <h2>供应预告 / 新入市 <span id="noticeCount" class="badge info">0</span></h2>
+        <p class="note">随申办原生供应预告（计划供应日期）＋ 运营机构「待供应 / 在建」项目。抢首发先看这里。</p>
+        <div class="filterbar">
+          <input id="lQ" placeholder="搜预告项目 / 区域 / 户型">
+          <label class="chk"><input type="checkbox" id="lOnlyNew" checked> 只看待供应 / 在建</label>
+          <button id="lReset" type="button">重置</button>
+        </div>
+        <div id="noticeList"></div>
+      </div>
+      <div class="card">
+        <h2>运营机构项目（明珠在线） <span id="pdCount" class="badge">0</span></h2>
+        <p class="note">独立渠道，含分年阶梯租金、预售套数、板块与实景/户型图；点击卡片看详情与图片。</p>
+        <div id="pdList"></div>
+      </div>
+      <div class="card">
+        <h2>近 70 天放房趋势</h2>
+        <p class="note">蓝色＝全站可租总套数，绿色＝随申办项目数；数据来自首页每日快照序列。</p>
+        <div id="trendChart"></div>
+      </div>
+      <div class="card">
+        <h2>实况评论 <span id="cmtCount" class="badge">0</span></h2>
+        <p class="note">站点运维/管理员对项目排队与余量的实际回复，仅作核实线索。</p>
+        <div id="commentList"></div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section id="tab-settings" class="hidden">
+      <div class="card">
+        <h2>工作地档案</h2>
+        <div class="row" style="margin-bottom:8px">
+          <select id="profileSelect" style="flex:1"></select>
+          <button id="btnActivateProfile" type="button">切换</button>
+          <button id="btnNewProfile" type="button">新增档案</button>
+        </div>
+        <div class="grid">
+          <div><label>档案名称</label><input id="pName"></div>
+          <div><label>工作地地址（高德定位用）</label><input id="pWorkplace"></div>
+          <div><label>现住月租（差额基准）</label><input id="pRent" type="number"></div>
+          <div><label>现住建筑面积㎡</label><input id="pArea" type="number"></div>
+        </div>
+        <h3>选房偏好</h3>
+        <div class="grid">
+          <div><label>意向户型</label><select id="pfTargetBedrooms">
+            <option value="二房或三房">二房或三房</option>
+            <option value="二房">只要二房</option>
+            <option value="三房">只要三房</option>
+            <option value="不限">不限户型</option>
+          </select></div>
+          <div><label>建筑面积下限㎡</label><input id="pfMinArea" type="number" step="0.01"></div>
+          <div><label>月租上限·二房/三房（元）</label><input id="pfTwoBedMaxRent" type="number"></div>
+          <div><label>建成/交付最大房龄（年）</label><input id="pfMaxBuildAge" type="number"></div>
+          <div><label>一档上限（驾车分钟）</label><input id="pfTier1" type="number"></div>
+          <div><label>二档上限（驾车分钟）</label><input id="pfTier2" type="number"></div>
+          <div><label>三档上限（驾车分钟）</label><input id="pfTier3" type="number"></div>
+          <div><label>排除区（逗号分隔）</label><input id="pfExcludeDistricts" placeholder="闵行区"></div>
+        </div>
+        <div class="checks">
+          <label class="chk"><input type="checkbox" id="pfGateArea"> 启用面积门槛</label>
+          <label class="chk"><input type="checkbox" id="pfGateRent"> 启用租金门槛（二房/三房）</label>
+          <label class="chk"><input type="checkbox" id="pfGateAge"> 启用房龄门槛</label>
+          <label class="chk"><input type="checkbox" id="pfBaseTrust"> 房龄未核实时按线索放行</label>
+          <label class="chk"><input type="checkbox" id="pfBigTwoExempt"> ≥指定面积的大两房豁免二房月租上限</label>
+          <span style="display:inline-flex;align-items:center;gap:6px">大两房面积下限㎡ <input id="pfBigTwoMin" type="number" step="1" style="width:84px"></span>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="btnSaveProfile" class="primary" type="button">保存并重算</button>
+          <button id="btnResetPrefs" type="button">恢复默认偏好</button>
+          <span id="profileMsg" class="note"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>高德算路（驾车分钟/分档）</h2>
+        <p class="note">用项目原始坐标直接调高德 Web服务 REST 接口算驾车距离与时间，需「Web服务」类型 Key（非 JS API Key）。<strong>登录云账号</strong>时 Key 保存在你本人云账号的 settings 下、不同用户互不可见；<strong>未登录</strong>时只保存在当前浏览器本机。回显始终掩码，建议各用户填自己的 Key。</p>
+        <div id="amapMask" class="note"></div>
+        <label>高德 Web服务 Key（留空保持不变）</label>
+        <input id="amapWebKey" type="password" placeholder="输入新 Key 保存后生效">
+        <div class="row" style="margin-top:8px">
+          <button id="btnSaveKey" class="primary" type="button">保存 Key</button>
+          <button id="btnTestKey" type="button">试算并重算通勤</button>
+          <button id="btnResetCommute" type="button">重置通勤缓存</button>
+          <button id="btnClearKey" class="danger" type="button">清空 Key</button>
+          <span id="keyMsg" class="note"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>房龄核实台账</h2>
+        <p class="note">数据源不含建成年份。填年份必须附官方来源 URL 与发布日期；未填显示「建成/交付年份未核实」，未核实前按偏好线索放行。</p>
+        <div class="grid">
+          <div><label>项目名称</label><input id="byName" list="projectList" placeholder="项目全名"></div>
+          <div><label>建成/交付年份</label><input id="byYear" type="number" min="1900" max="2030" placeholder="2023"></div>
+          <div><label>官方来源 URL（必填）</label><input id="byUrl" placeholder="https://..."></div>
+          <div><label>发布日期（必填）</label><input id="byDate" placeholder="2024-01-15"></div>
+        </div>
+        <datalist id="projectList"></datalist>
+        <div class="row" style="margin-top:8px"><button id="btnAddYear" class="primary" type="button">保存核实记录</button></div>
+        <div class="scroll" style="margin-top:10px"><div id="tableBuildYears"></div></div>
+      </div>
+
+      <div class="card">
+        <h2>本机偏好备份与恢复</h2>
+        <p class="note">未登录时可把本机保存的档案、偏好、高德 Key、房龄核实导出为 JSON 备份文件；换电脑或换浏览器后可导入恢复。备份文件含明文 Key，请妥善保管。</p>
+        <div class="row">
+          <button id="btnExportBackup" type="button">导出备份 JSON</button>
+          <button id="btnImportBackup" type="button">导入备份 JSON</button>
+          <input id="importBackupFile" type="file" accept=".json,application/json" class="hidden">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>数据口径</h2>
+        <div id="dataSourceNote" class="note"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="detailMask" class="modal-mask hidden">
+  <div id="detailPanel" class="modal-panel"></div>
+</div>
+<div id="lightbox" class="lightbox hidden">
+  <button id="lbPrev" class="lb-nav" type="button" aria-label="上一张">‹</button>
+  <div class="lb-inner"><img id="lightboxImg" alt="现场图片大图"><div id="lbCap" class="lb-cap"></div></div>
+  <button id="lbNext" class="lb-nav" type="button" aria-label="下一张">›</button>
+</div>
+
+<script type="application/json" id="basePack">__BASE_PACK__</script>
+<script src="app.js"></script>
+</body>
+</html>

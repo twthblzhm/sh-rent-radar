@@ -1124,9 +1124,19 @@ def main():
                         ref["tel"] = x.get("projectTel") or ""
                 print("    随申办原生：getNotice %d 条；getProjectList %d 条（新增未上架项目 %d 个）" % (
                     len(ssb_notices), ssb_list_count, added_native))
+                save_json(os.path.join(DATA, "ssb_notices_cache.json"),
+                          {"fetched_at": live_at, "list_count": ssb_list_count, "notices": ssb_notices})
             except Exception as exc:
                 ssb_status = "error:" + str(exc)[:100]
-                print("    随申办原生接口失败：%s" % ssb_status)
+                cached = load_json(os.path.join(DATA, "ssb_notices_cache.json"), {}) or {}
+                if cached.get("notices"):
+                    ssb_notices = cached["notices"]
+                    ssb_list_count = cached.get("list_count") or ssb_list_count
+                    ssb_status = ssb_status + "|cache@" + str(cached.get("fetched_at") or "")
+                    print("    随申办原生接口失败：%s" % str(exc)[:100])
+                    print("    随申办原生失败，沿用缓存预告 %d 条（抓取于 %s）" % (len(ssb_notices), cached.get("fetched_at")))
+                else:
+                    print("    随申办原生接口失败：%s" % ssb_status)
     if args.max_projects:
         universe = dict(list(universe.items())[:args.max_projects])
     ssb_pids = [pid for pid, ref in universe.items() if ref.get("src") in ("随申办", "ssb") or not ref.get("src")]

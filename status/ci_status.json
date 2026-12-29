@@ -1,0 +1,6 @@
+{
+ "ok": true,
+ "ran_at": "",
+ "run_id": "52444116865",
+ "tail": "[1/4] 登录 lease.tfworks.cn 并全量解析首页 + map_all…\n    首页：随申办 980 + 明珠在线 62；趋势 70 天；并集 1042（本地缓存 660）\n    随申办原生接口失败：error:Invalid header value b'cookie: SESSION=7dc13400-beb3-4868-93d0-82456d8cb5eb\\ncookie: WT-group10-3=ac\n[2/4] 拉取各随申办项目全字段户型数据（980 个，明珠在线 62 个不走此接口）…\n    距上次全量已超 6 小时，本轮全量\n    已取 150 / 980（失败 0，缓存命中 0）\n    已取 300 / 980（失败 0，缓存命中 0）\n    已取 450 / 980（失败 0，缓存命中 0）\n    已取 600 / 980（失败 0，缓存命中 0）\n    已取 750 / 980（失败 0，缓存命中 0）\n    已取 900 / 980（失败 0，缓存命中 0）\n    成功 980（其中缓存兜底 0），失败 0\n[2b] 快速探测评论（12 个 key）…\n    非空评论 1 个 key\n[3/4] 快照 2026-12-29 11:51 已入库：1042 项目 / 1797 户型 / 62 明珠在线 / 70 趋势天；上一快照 无，变化 0 条\n[3b] 补齐图片…\n    图片清单 509 张（户型+实景+pdphoto），新下载 0，失败 0；有图项目 756，本地图片总数 7019\n[4/4] 导出：/home/runner/work/sh-rent-radar/sh-rent-radar/housing-radar-web/data/db_rows_202612291151.json（2839 行）+ extras.json；本地图片 7019\n    本轮变化：{\"added_dt\": 0, \"removed_dt\": 0, \"rent_flat_up\": 0, \"rent_flat_down\": 0, \"rent_flat_zero_to_pos\": 0, \"turn_up\": 0, \"turn_down\": 0, \"rent_changed\": 0, \"project_fields\": 0, \"new_projects\": 0, \"detail_changes\": 0}\n    已有快照：2026-12-29 11:51\n"
+}

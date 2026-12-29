@@ -55,43 +55,58 @@
   </div>
   <div class="wrap">
     <div class="tabs">
-      <button data-tab="rec" class="on" type="button">推荐</button>
+      <button data-tab="launch" class="on" type="button">预告上新 <span id="tabLaunchDot" class="dot hidden">0</span></button>
+      <button data-tab="rec" type="button">推荐捡漏</button>
       <button data-tab="search" type="button">找房</button>
       <button data-tab="changes" type="button">异动 <span id="tabChangeDot" class="dot hidden">0</span></button>
-      <button data-tab="launch" type="button">首发预告 <span id="tabLaunchDot" class="dot hidden">0</span></button>
       <button data-tab="settings" type="button">设置</button>
     </div>
     <div id="globalMsg" class="note"></div>
 
     <!-- 推荐 -->
-    <section id="tab-rec">
+    <section id="tab-rec" class="hidden">
       <div class="card hero">
         <div class="hero-top">
           <div class="hero-left">
-            <h2 id="recTitle">今天能抢什么</h2>
+            <h2 id="recTitle">近期上线捡漏</h2>
             <div id="heroSub" class="note"></div>
           </div>
           <div class="hero-nums">
-            <div class="hn ok"><b id="statReady">0</b><span>可抢</span></div>
-            <div class="hn warn"><b id="statWatch">0</b><span>蹲守</span></div>
-            <div class="hn info"><b id="statNew">0</b><span>新放出</span></div>
+            <div class="hn info"><b id="statLeak">0</b><span>近期捡漏</span></div>
+            <div class="hn ok"><b id="statBig">0</b><span>大变化</span></div>
+            <div class="hn warn"><b id="statNew">0</b><span>新放出</span></div>
           </div>
         </div>
         <div id="heroNotice" class="note"></div>
         <div class="toolbar">
           <div class="seg" id="recSeg">
-            <button data-rec="ready" class="on" type="button">可抢 <b id="segReady">0</b></button>
-            <button data-rec="watch" type="button">蹲守 <b id="segWatch">0</b></button>
+            <button data-rec="leak" class="on" type="button">近期捡漏 <b id="segLeak">0</b></button>
+            <button data-rec="big" type="button">大变化 <b id="segBig">0</b></button>
             <button data-rec="new" type="button">新放出 <b id="segNew">0</b></button>
+            <button data-rec="ready" type="button">可抢 <b id="segReady">0</b></button>
+            <button data-rec="watch" type="button">蹲守 <b id="segWatch">0</b></button>
             <button data-rec="bg" type="button">较远 <b id="segBg">0</b></button>
           </div>
           <select id="recSort" class="sortsel">
-            <option value="smart">推荐排序（通勤→可租→租金）</option>
+            <option value="smart">推荐排序（新上线优先，低轮候老项目靠后）</option>
             <option value="avail">可租套数最多</option>
             <option value="dist">距离最近</option>
             <option value="rent">月租起价最低</option>
             <option value="area">面积最大</option>
           </select>
+        </div>
+        <div class="row" id="commuteBar" style="flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;font-size:12px">
+          <span class="note">通勤分档：</span>
+          <select id="commuteMetricSel">
+            <option value="time">按驾车分钟（时间档）</option>
+            <option value="km">按驾车公里数（里程档）</option>
+          </select>
+          <select id="commuteBucketSel">
+            <option value="am">早高峰口径</option>
+            <option value="pm">晚高峰口径</option>
+            <option value="flat">平峰实时口径</option>
+          </select>
+          <span id="commuteMetaNote" class="note"></span>
         </div>
       </div>
       <div id="recList"></div>
@@ -159,15 +174,18 @@
     </section>
 
     <!-- 首发预告 -->
-    <section id="tab-launch" class="hidden">
+    <section id="tab-launch">
       <div class="card">
-        <h2>供应预告 / 新入市 <span id="noticeCount" class="badge info">0</span></h2>
-        <p class="note">随申办原生供应预告（计划供应日期）＋ 运营机构「待供应 / 在建」项目。抢首发先看这里。</p>
+        <h2>上新预告 · 抢首发 <span id="noticeCount" class="badge info">0</span></h2>
+        <p class="note">优先级：<strong>近 7 天新发现预告</strong> → 随申办最新发布预告（按公告号递增排序）→ 运营机构「待供应 / 在建」预告（按发布日倒序）。到计划供应日仍未转运营的项目标「已过计划供应日」，常有捡漏机会。</p>
         <div class="filterbar">
           <input id="lQ" placeholder="搜预告项目 / 区域 / 户型">
           <label class="chk"><input type="checkbox" id="lOnlyNew" checked> 只看待供应 / 在建</label>
+          <label class="chk"><input type="checkbox" id="lRecent7"> 只看近 7 天新发现</label>
+          <label class="chk"><input type="checkbox" id="lNoExclude" checked> 排除非意向区</label>
           <button id="lReset" type="button">重置</button>
         </div>
+        <div id="noticeSummary" class="note" style="margin:6px 0"></div>
         <div id="noticeList"></div>
       </div>
       <div class="card">
@@ -213,9 +231,13 @@
           <div><label>建筑面积下限㎡</label><input id="pfMinArea" type="number" step="0.01"></div>
           <div><label>月租上限·二房/三房（元）</label><input id="pfTwoBedMaxRent" type="number"></div>
           <div><label>建成/交付最大房龄（年）</label><input id="pfMaxBuildAge" type="number"></div>
+          <div><label>默认通勤分档模式</label><select id="pfCommuteMetric"><option value="time">按驾车分钟分档</option><option value="km">按驾车公里数分档</option></select></div>
           <div><label>一档上限（驾车分钟）</label><input id="pfTier1" type="number"></div>
           <div><label>二档上限（驾车分钟）</label><input id="pfTier2" type="number"></div>
           <div><label>三档上限（驾车分钟）</label><input id="pfTier3" type="number"></div>
+          <div><label>一档上限（驾车 km）</label><input id="pfTier1Km" type="number" step="0.5"></div>
+          <div><label>二档上限（驾车 km）</label><input id="pfTier2Km" type="number" step="0.5"></div>
+          <div><label>三档上限（驾车 km）</label><input id="pfTier3Km" type="number" step="0.5"></div>
           <div><label>排除区（逗号分隔）</label><input id="pfExcludeDistricts" placeholder="闵行区"></div>
         </div>
         <div class="checks">
@@ -234,8 +256,9 @@
       </div>
 
       <div class="card">
-        <h2>高德算路（驾车分钟/分档）</h2>
-        <p class="note">用项目原始坐标直接调高德 Web服务 REST 接口算驾车距离与时间，需「Web服务」类型 Key（非 JS API Key）。<strong>登录云账号</strong>时 Key 保存在你本人云账号的 settings 下、不同用户互不可见；<strong>未登录</strong>时只保存在当前浏览器本机。回显始终掩码，建议各用户填自己的 Key。</p>
+        <h2>高德算路（分钟 / 公里双模式，早晚高峰缓存隔离）</h2>
+        <p class="note">用项目原始坐标直接调高德 Web服务 REST 接口算驾车距离与时间，需「Web服务」类型 Key（非 JS API Key）。<strong>登录云账号</strong>时 Key 保存在你本人云账号的 settings 下、不同用户互不可见；<strong>未登录</strong>时只保存在当前浏览器本机。回显始终掩码，建议各用户填自己的 Key。<br>
+        <strong>缓存隔离规则</strong>：工作日 07:30–09:30 算路只写<strong>早高峰</strong>缓存，工作日 17:00–19:30 算路只写<strong>晚高峰</strong>缓存，其余时间算路只写<strong>平峰</strong>缓存——非对应时段点重算绝不会覆盖高峰结果。按公里数分档用高德驾车里程（里程本身不随早晚拥堵时间大幅波动，比分钟数更稳定）。</p>
         <div id="amapMask" class="note"></div>
         <label>高德 Web服务 Key（留空保持不变）</label>
         <input id="amapWebKey" type="password" placeholder="输入新 Key 保存后生效">

@@ -1,0 +1,1307 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+随申办保租房「完整库」采集器 v3（经 lease.tfworks.cn 登录取数）
+
+v3 在 v2 全量 972 随申办项目 / 1773 户型基础上，补齐排查出的全部遗漏：
+1) 登录后首页 HTML 全量解析：6214 个 .pdcell（含地铁精确距离、供应/受理原文、曾用名、
+   已下架标记）、pdkz 在线/可租套数、62 个「明珠在线」运营机构项目（含 10 待供应 + 2 在建、
+   分年阶梯租金、板块、发布日、户型套数分布）、234 个 /api/pdphoto 图片路径、70 天 TREND。
+2) /api/comments 实况评论（全量或快速增量）、/api/nearby 距离与最近地铁、/api/geosuggest。
+3) /api/doortype_photo 全量下载（--all-photos，6818 张）+ /api/pdphoto 234 张，并同步 SQLite photos 表。
+4) 户型 online/offline 8 个区间、doorTypeCode、rentFlatNote、完整 files 明细全部落库；
+   changes 拓宽到项目级字段与户型名称/面积/备注/图片变化。
+5) 随申办原生 getNotice / getProjectList（需 SSB_COOKIE），拿到计划供应日期等首发预告；
+   无 Cookie 时用首页「待供应/在建」项目自动生成预告，不再让 notices 为空。
+
+用法：
+  export LEASE_EMAIL="..."; export LEASE_PW="..."
+  [export SSB_COOKIE="SESSION=...; shspace_auth_token=..."]
+  python lease_collector.py --once --photos --comments            # 常规刷新（+全量评论）
+  python lease_collector.py --once --all-photos --comments        # 全量图片（6818 + 234）+ 评论
+  python lease_collector.py --once --use-cache                    # 离线用缓存生成快照
+  python lease_collector.py --once --photos-only --core-pids core.json
+
+产出：
+  data/radar.db                 完整库 + 项目/户型/图片/评论/趋势快照 + 变化记录
+  data/db_rows_<snapkey>.json   云数据库 listings 行（项目 + 户型，含完整 detail_json）
+  data/extras.json              云数据库 radar_extras 行（pd/trend/comments/photo_index/notices）
+  data/base_pack.json           轻量内嵌清单（版本、计数、notices）
+  data/photos/<fileId>.jpg      静态图片（含 pd_<pid>_<uuid>.jpg）
+  data/last_run.json            本轮摘要
+"""
+import argparse
+import concurrent.futures
+import datetime as dt
+import html as html_lib
+import http.cookiejar
+import json
+import os
+import random
+import re
+import sqlite3
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(BASE, "data")
+ARCHIVE = os.path.join(os.path.dirname(BASE), "archive")
+LEASE_DIR = os.path.join(ARCHIVE, "lease")
+PHOTO_DIR = os.path.join(DATA, "photos")
+DB_PATH = os.path.join(ARCHIVE, "radar.db")
+HOST = "https://lease.tfworks.cn"
+SSB_HOST = "https://zwdt.sh.gov.cn"
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+T1 = {"杨浦区", "虹口区", "黄浦区", "静安区", "普陀区", "宝山区"}
+T2 = {"长宁区", "徐汇区", "浦东新区"}
+OWNER_ID = "2137222869652865024"
+PHOTO_BASE = "https://sh-rent-radar.app.workbuddy.host/data/photos/"
+
+_lock = threading.Lock()
+_last = [0.0]
+
+
+def pace(min_gap=0.16):
+    """请求间隔：全局串行节流 + 轻微随机抖动，避免高频固定节奏。"""
+    with _lock:
+        gap = min_gap + random.uniform(0.0, 0.06)
+        wait = _last[0] + gap - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _last[0] = time.time()
+
+
+def load_json(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def save_json(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def load_local_credentials():
+    """从部署目录外的本机凭据文件补齐环境变量（绝不写入导出文件或部署包）。"""
+    path = os.path.join(os.path.dirname(BASE), ".wb_credentials")
+    cfg = load_json(path, {}) or {}
+    for k in ("LEASE_EMAIL", "LEASE_PW", "SSB_COOKIE"):
+        if not os.environ.get(k) and cfg.get(k):
+            os.environ[k] = str(cfg[k]).strip()
+
+
+def clean(s):
+    s = html_lib.unescape(str(s or ""))
+    s = re.sub(r"<[^>]+>", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+class Lease(object):
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def login(self, email, pw):
+        body = urllib.parse.urlencode({"email": email, "pw": pw}).encode("utf-8")
+        req = urllib.request.Request(HOST + "/login", data=body, headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Origin": HOST, "Referer": HOST + "/login", "User-Agent": UA,
+        })
+        with self.opener.open(req, timeout=30) as resp:
+            resp.read()
+        if "session" not in [c.name for c in self.jar]:
+            raise RuntimeError("登录未拿到 session cookie（账号或密码可能不对）")
+
+    def raw(self, path, timeout=40, accept="application/json, image/*, */*"):
+        pace()
+        req = urllib.request.Request(HOST + path, headers={
+            "User-Agent": UA, "Referer": HOST + "/", "Accept": accept,
+        })
+        with self.opener.open(req, timeout=timeout) as resp:
+            return resp.read()
+
+    def json(self, path):
+        raw = self.raw(path)
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except ValueError:
+            raise RuntimeError("返回非 JSON（登录态可能已失效）：" + raw[:120].decode("utf-8", "ignore"))
+
+    def text(self, path):
+        return self.raw(path, accept="text/html,*/*").decode("utf-8", "ignore")
+
+
+# ---------------- 登录首页全量解析 ----------------
+ITEM_RE = re.compile(r'<li class="pditem" ([^>]*?)>(.*?)</li>', re.S)
+CELL_RE = re.compile(r'<div class="pdcell"><b>([^<]+)</b>(.*?)</div>', re.S)
+PDPHOTO_RE = re.compile(r'/api/pdphoto\?path=([^"\'&<>]+)')
+TREND_RE = re.compile(r"var TREND\s*=\s*(\[.*?\]);", re.S)
+
+
+def parse_homepage(html_text):
+    """解析登录后首页：随申办 972 + 明珠在线 62 项目全部内联字段 + 70 天趋势。"""
+    home = {"ssb": {}, "pd": {}, "trend": [], "logged_in": False}
+    m = re.search(r"LOGGED_IN\s*=\s*(\d)", html_text)
+    home["logged_in"] = bool(m and m.group(1) == "1")
+    mt = TREND_RE.search(html_text)
+    if mt:
+        try:
+            home["trend"] = json.loads(mt.group(1))
+        except ValueError:
+            pass
+    for attr_str, body in ITEM_RE.findall(html_text):
+        attrs = dict(re.findall(r'(data-[a-z0-9_-]+)="([^"]*)"', attr_str))
+        mid = re.search(r'id="house-(ssb|pd)-(\d+)"', attr_str)
+        if not mid:
+            continue
+        src, pid = mid.group(1), mid.group(2)
+        cells = {}
+        for lab, txt in CELL_RE.findall(body):
+            k = clean(lab)
+            v = clean(txt)
+            if k and v and k not in cells:
+                cells[k] = v
+        kz = clean(re.search(r'class="pdkz">([^<]*)<', body).group(1)) if re.search(r'class="pdkz">([^<]*)<', body) else ""
+        addr = clean(re.search(r'class="addr-link"[^>]*>([^<]*)<', body).group(1)) if re.search(r'class="addr-link"[^>]*>([^<]*)<', body) else ""
+        tel = ""
+        mtel = re.search(r'·\s*([0-9]{3,4}-?[0-9]{7,8})', clean(body))
+        if mtel:
+            tel = mtel.group(1)
+        badges = [clean(x) for x in re.findall(r'class="badge [^"]+">([^<]+)<', body)]
+        chips = [clean(x) for x in re.findall(r'class="pdhz-chip">([^<]*)<', body)]
+        pdpaths = []
+        for raw_p in PDPHOTO_RE.findall(body):
+            p = urllib.parse.unquote(raw_p)
+            if "/" in p:
+                pdir, fname = p.split("/", 1)
+                fid = "pd_%s_%s" % (pdir, fname)
+                if fid not in pdpaths:
+                    pdpaths.append((fid, fname, p))
+        metro_cell = cells.get("地铁", "")
+        dm = re.search(r"约\s*(\d+)\s*m", metro_cell, re.I)
+        rec = {
+            "pid": pid, "src": src, "key": attrs.get("data-key", ""),
+            "name": clean(attrs.get("data-name", "")),
+            "pmin": attrs.get("data-pmin") or None, "pmax": attrs.get("data-pmax") or None,
+            "tags": attrs.get("data-tags", ""), "door": attrs.get("data-door", ""),
+            "district": attrs.get("data-d", ""), "metro": attrs.get("data-metro", ""),
+            "status": attrs.get("data-status", ""), "fy": attrs.get("data-fy", ""),
+            "cells": cells, "kz": kz, "addr": addr, "tel": tel,
+            "badges": badges, "chips": chips,
+            "metro_distance_m": int(dm.group(1)) if dm else None,
+            "former_names": cells.get("曾用名", ""),
+            "listing_status": cells.get("状态", attrs.get("data-status", "")),
+            "pdphotos": pdpaths,
+            "cmt_key": ("%s:%s" % (src, pid)),
+        }
+        home[src][pid] = rec
+    return home
+
+
+def discover_projects(api, home=None):
+    """首页（972 随申办 + 62 明珠在线） ∪ /api/map_all。"""
+    found = {}
+    if home:
+        for src, table in (("ssb", home["ssb"]), ("pd", home["pd"])):
+            for pid, rec in table.items():
+                found[pid] = dict(rec, projectId=pid, src="随申办" if src == "ssb" else "明珠在线",
+                                  from_home=True)
+    else:
+        try:
+            html_text = api.text("/")
+            home = parse_homepage(html_text)
+            for src, table in (("ssb", home["ssb"]), ("pd", home["pd"])):
+                for pid, rec in table.items():
+                    found[pid] = dict(rec, projectId=pid, src="随申办" if src == "ssb" else "明珠在线",
+                                      from_home=True)
+        except Exception as exc:
+            print("    首页解析失败：%s" % str(exc)[:120])
+    try:
+        d = api.json("/api/map_all")
+        for h in (d.get("houses") or []):
+            if not h.get("id"):
+                continue
+            pid = str(h["id"])
+            rec = found.setdefault(pid, {"projectId": pid, "src": h.get("src") or ""})
+            rec["name"] = rec.get("name") or h.get("name") or ""
+            rec["addr"] = rec.get("addr") or h.get("addr") or ""
+            rec["lng"] = h.get("lng")
+            rec["lat"] = h.get("lat")
+            rec["lines"] = h.get("lines") or []
+            rec["station"] = h.get("station") or ""
+            rec["in_map"] = True
+    except Exception as exc:
+        print("    map_all 失败：%s" % str(exc)[:120])
+    return found
+
+
+def cached_online_sum(d):
+    total = 0
+    for it in (d.get("doorTypes") or []):
+        t = it.get("doorType") if isinstance(it.get("doorType"), dict) else it
+        try:
+            total += int(float((t or {}).get("onlineFlatNum") or 0))
+        except (TypeError, ValueError):
+            pass
+    return total
+
+
+def parse_kz(kz):
+    m = re.search(r"(\d+)", str(kz or ""))
+    return int(m.group(1)) if m else None
+
+
+def smart_refresh_set(home, ssb_pids):
+    """只挑首页在线套数(pdkz)与本地缓存不一致 / 本地无缓存的项目刷新，其余用缓存。"""
+    out = set()
+    ssb_home = (home or {}).get("ssb") or {}
+    for pid in ssb_pids:
+        cached = load_json(os.path.join(LEASE_DIR, "dt_%s.json" % pid))
+        if not (cached and cached.get("ok")):
+            out.add(pid)
+            continue
+        kz = parse_kz((ssb_home.get(pid) or {}).get("kz"))
+        if kz is None or kz != cached_online_sum(cached):
+            out.add(pid)
+    return out
+
+
+def fetch_doortypes(api, pid, refresh=True):
+    path = os.path.join(LEASE_DIR, "dt_%s.json" % pid)
+    cached = None if refresh else load_json(path)
+    if cached and cached.get("ok") and isinstance(cached.get("doorTypes"), list):
+        return cached, True
+    last_err = None
+    for attempt in range(3):
+        try:
+            d = api.json("/api/doortypes?projectId=" + urllib.parse.quote(str(pid)))
+            if not d.get("ok"):
+                last_err = str(d)[:120]
+                break
+            save_json(path, d)
+            return d, False
+        except Exception as exc:
+            last_err = str(exc)[:150]
+            time.sleep(1.2 * (attempt + 1))
+    fallback = load_json(path)
+    if fallback and fallback.get("ok") and isinstance(fallback.get("doorTypes"), list):
+        return fallback, True
+    return {"ok": False, "error": last_err}, False
+
+
+def fetch_comments(api, keys, only_keys=None):
+    """拉 /api/comments?key=，并发探测实况评论。"""
+    target = list(dict.fromkeys(list(only_keys or []) + list(keys or [])))
+    out = {}
+    def one(k):
+        try:
+            r = api.json("/api/comments?key=" + urllib.parse.quote(k))
+            if isinstance(r, list) and r:
+                return k, r
+        except Exception:
+            pass
+        return k, None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        for k, r in pool.map(one, target):
+            if r:
+                out[k] = r
+    return out
+
+
+def ssb_post(url, fields, cookie, referer):
+    import ssb_collector as ssb
+    return ssb.post_form(url, fields, cookie, referer)
+
+
+def fetch_ssb_notices(cookie):
+    """随申办原生供应预告（计划供应日期等），需 SSB_COOKIE。"""
+    param = {"pageNo": 1, "pageSize": 200, "param": {"noticeId": ""}}
+    body = ssb_post(SSB_HOST + "/smzy/shspacelife/bzf/getNotice",
+                    {"params": json.dumps(param, ensure_ascii=False)},
+                    cookie, SSB_HOST + "/smzy/sh_zf_onething_mobile/rent-house/assurance-find")
+    return (body.get("data") or {}).get("results") or []
+
+
+def fetch_ssb_list(cookie):
+    import ssb_collector as ssb
+    return ssb.fetch_list(cookie)
+
+
+def norm_ssb_notice(n, projects):
+    """把随申办原生 getNotice 行统一成前端预告卡片结构，并尽量回挂本地项目 ID。"""
+    name = clean(n.get("projectName") or "")
+    pid = ""
+    if name:
+        for k, pr in projects.items():
+            if pr.get("src") == "明珠在线":
+                continue
+            pn = clean(pr.get("projectName") or "")
+            if pn and pn == name:
+                pid = k
+                break
+        if not pid:
+            for k, pr in projects.items():
+                if pr.get("src") == "明珠在线":
+                    continue
+                pn = clean(pr.get("projectName") or "")
+                if pn and (pn in name or name in pn):
+                    pid = k
+                    break
+    return {
+        "pid": pid, "noticeId": n.get("noticeId"), "projectName": name,
+        "projectAddress": n.get("projectAddress") or "",
+        "planRentLevel": n.get("planRentLevel") or "",
+        "planSupplyDate": str(n.get("planSupplyDate") or "")[:10],
+        "orgName": n.get("orgName") or "",
+        "contact": n.get("contact") or n.get("phone") or "",
+        "projectTarget": n.get("projectTargetValue") or "",
+        "introduction": n.get("introduction") or "",
+        "status": "供应预告", "source": "ssb_notice",
+    }
+
+
+# ---------------- 字段抽取 ----------------
+FAC_KEYS = ("washingMachine", "refrigerator", "airConditioner", "wardrobe", "television",
+            "heater", "bed", "broadband", "naturalGas", "heating", "sofa", "table")
+FAC_NAMES = {"washingMachine": "洗衣机", "refrigerator": "冰箱", "airConditioner": "空调",
+             "wardrobe": "衣柜", "television": "电视", "heater": "热水器", "bed": "床",
+             "broadband": "宽带", "naturalGas": "燃气", "heating": "暖气", "sofa": "沙发", "table": "餐桌"}
+
+
+def bedroom_class(name):
+    s = str(name or "")
+    if "二" in s or "两" in s:
+        return "二房"
+    if "三" in s:
+        return "三房"
+    if "一" in s:
+        return "一房"
+    if "单" in s:
+        return "单间"
+    return "多居室/其他"
+
+
+def parse_coords(p):
+    ll = str(p.get("lonLat") or "")
+    m = re.match(r"^\s*([0-9.]+)\s*,\s*([0-9.]+)\s*$", ll)
+    if m:
+        return float(m.group(1)), float(m.group(2))
+    try:
+        if p.get("locationX") and p.get("locationY"):
+            return float(p.get("locationX")), float(p.get("locationY"))
+    except (TypeError, ValueError):
+        pass
+    return None, None
+
+
+def project_struct(pid, p, live_at, ref):
+    lon, lat = parse_coords(p)
+    fac = {FAC_NAMES[k]: (str(p.get(k)) == "1") for k in FAC_KEYS}
+    cells = ref.get("cells") or {}
+    is_pd = ref.get("src") in ("明珠在线", "pd")
+    src_label = "明珠在线" if is_pd else "随申办"
+    # 随申办沿用 lonLat（与 v2 完全一致，避免通勤缓存坐标漂移）；pd 用 map_all 坐标
+    out_lon = lon if (lon is not None or not is_pd) else ref.get("lng")
+    out_lat = lat if (lat is not None or not is_pd) else ref.get("lat")
+    return {
+        "projectId": str(pid),
+        "projectName": p.get("projectName") or ref.get("name") or "未标注",
+        "projectLocation": p.get("projectLocation") or ref.get("addr") or "",
+        "projectDistrict": p.get("projectDistrict") or ref.get("district") or (cells.get("板块") or ""),
+        "projectDistrictId": p.get("projectDistrictId") or "",
+        "plate": cells.get("板块") or "",
+        "supplyWay": p.get("supplyWay") or "",
+        "rentLevel": p.get("rentLevel") or "",
+        "rentRaw": cells.get("租金") or "",
+        "projectTel": p.get("projectTel") or ref.get("tel") or "",
+        "districtTel": p.get("districtTel") or (ref.get("native") or {}).get("districtTel") or "",
+        "ringRoad": (ref.get("native") or {}).get("ringRoad") or "",
+        "street": (ref.get("native") or {}).get("street") or "",
+        "rentLayout": (ref.get("native") or {}).get("layout") or "",
+        "lon": out_lon, "lat": out_lat,
+        "metro": ref.get("lines") or ([ref.get("metro")] if ref.get("metro") else []),
+        "metro_line": ref.get("metro") or "",
+        "station": ref.get("station") or "",
+        "metro_distance_m": ref.get("metro_distance_m"),
+        "tags": ref.get("tags") or "",
+        "badges": ref.get("badges") or [],
+        "former_names": ref.get("former_names") or "",
+        "listing_status": ref.get("listing_status") or "",
+        "kz_text": ref.get("kz") or "",
+        "home_cells": cells,
+        "chips": ref.get("chips") or [],
+        "pd_photos": [x[0] for x in (ref.get("pdphotos") or [])],
+        "cmt_key": ref.get("cmt_key") or "",
+        "src": src_label,
+        "projectIntroduction": p.get("projectIntroduction") or "",
+        "distributionRule": p.get("distributionRule") or "",
+        "projectAccessConditions": p.get("projectAccessConditions") or "",
+        "facilities": fac,
+        "hasVideo": str(p.get("hasVideo") or "") == "1",
+        "windows": {
+            "supplyStart": p.get("concentRateSupplyStartDay") or "",
+            "supplyEnd": p.get("concentRateSupplyEndDay") or "",
+            "acceptStart": p.get("concentRateAcceptStartDay") or "",
+            "acceptEnd": p.get("concentRateAcceptEndDay") or "",
+            "homeSupply": cells.get("供应") or "",
+            "homeAccept": cells.get("受理") or "",
+            "publish": cells.get("发布") or "",
+        },
+        "live_at": live_at,
+    }
+
+
+def door_struct(it, live_at):
+    t = it.get("doorType") if isinstance(it.get("doorType"), dict) else it
+    t = t or {}
+    files = [{"fileId": f.get("fileId"), "kind": str(f.get("fileKind") or ""), "name": f.get("fileName") or "",
+              "doorTypeId": f.get("doorTypeId") or "", "pictureType": f.get("doorPictureType")}
+             for f in (it.get("files") or []) if isinstance(f, dict) and f.get("fileId")]
+    plans = [f["fileId"] for f in files if f["kind"] == "1"]
+    imgs = [f["fileId"] for f in files if f["kind"] == "2"]
+    return {
+        "doorTypeId": t.get("doorTypeId") or "",
+        "projectId": t.get("projectId") or "",
+        "doorTypeName": t.get("doorTypeName") or "",
+        "doorTypeCode": t.get("doorTypeCode") or "",
+        "planTotalFlatNum": t.get("planTotalFlatNum"),
+        "areaLow": t.get("areaLow"), "areaHigh": t.get("areaHigh"),
+        "rentLow": t.get("rentLow"), "rentHigh": t.get("rentHigh"),
+        "totalFlatNum": t.get("totalFlatNum"),
+        "rentFlatNum": t.get("rentFlatNum"),
+        "turnPersonNum": t.get("turnPersonNum"),
+        "onlineFlatNum": t.get("onlineFlatNum"),
+        "offlineFlatNum": t.get("offlineFlatNum"),
+        "onlineAreaLow": t.get("onlineAreaLow"), "onlineAreaHigh": t.get("onlineAreaHigh"),
+        "onlineRentLow": t.get("onlineRentLow"), "onlineRentHigh": t.get("onlineRentHigh"),
+        "offlineAreaLow": t.get("offlineAreaLow"), "offlineAreaHigh": t.get("offlineAreaHigh"),
+        "offlineRentLow": t.get("offlineRentLow"), "offlineRentHigh": t.get("offlineRentHigh"),
+        "rentFlatNote": t.get("rentFlatNote"),
+        "files": files,
+        "planFiles": plans, "imageFiles": imgs,
+        "live_at": live_at,
+    }
+
+
+def num(v):
+    if v in (None, ""):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def intg(v):
+    x = num(v)
+    return int(x) if x is not None else None
+
+
+# ---------------- SQLite ----------------
+DOOR_EXTRA_COLS = (
+    ("door_type_code", "TEXT"), ("online_area_low", "REAL"), ("online_area_high", "REAL"),
+    ("online_rent_low", "REAL"), ("online_rent_high", "REAL"),
+    ("offline_area_low", "REAL"), ("offline_area_high", "REAL"),
+    ("offline_rent_low", "REAL"), ("offline_rent_high", "REAL"),
+    ("raw_files_json", "TEXT"),
+)
+
+
+def db_open():
+    os.makedirs(DATA, exist_ok=True)
+    os.makedirs(ARCHIVE, exist_ok=True)
+    con = sqlite3.connect(DB_PATH)
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS projects(
+      pid TEXT PRIMARY KEY, name TEXT, district TEXT, address TEXT,
+      project_tel TEXT, district_tel TEXT, lon REAL, lat REAL,
+      metro TEXT, intro TEXT, rule TEXT, access_cond TEXT,
+      facilities_json TEXT, windows_json TEXT, rent_level TEXT, supply_way TEXT,
+      raw_json TEXT, first_seen TEXT, last_seen TEXT, updated_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS door_types(
+      pid TEXT, dt_id TEXT, name TEXT, bedroom_class TEXT,
+      area_low REAL, area_high REAL, rent_low REAL, rent_high REAL,
+      total INTEGER, plan_total INTEGER, online INTEGER, rent_flat INTEGER, turn INTEGER, offline INTEGER,
+      note INTEGER, files_json TEXT, photo_file_id TEXT, live_at TEXT,
+      first_seen TEXT, last_seen TEXT, updated_at TEXT,
+      PRIMARY KEY(pid, dt_id)
+    );
+    CREATE TABLE IF NOT EXISTS snapshots(
+      snap_at TEXT, pid TEXT, dt_id TEXT,
+      rent_flat INTEGER, turn INTEGER, online INTEGER, total INTEGER,
+      rent_low REAL, rent_high REAL, area_low REAL, area_high REAL,
+      PRIMARY KEY(snap_at, pid, dt_id)
+    );
+    CREATE TABLE IF NOT EXISTS project_snapshots(
+      snap_at TEXT, pid TEXT, name TEXT, tel TEXT, district_tel TEXT,
+      intro TEXT, rule TEXT, access_cond TEXT, windows_json TEXT,
+      facilities_json TEXT, tags TEXT, status TEXT, raw_json TEXT,
+      PRIMARY KEY(snap_at, pid)
+    );
+    CREATE TABLE IF NOT EXISTS dt_file_snapshots(
+      snap_at TEXT, pid TEXT, dt_id TEXT, dt_name TEXT, area_high REAL,
+      note INTEGER, files_sig INTEGER, PRIMARY KEY(snap_at, pid, dt_id)
+    );
+    CREATE TABLE IF NOT EXISTS changes(
+      snap_at TEXT, pid TEXT, dt_id TEXT, project TEXT, dt_name TEXT,
+      field TEXT, old_val TEXT, new_val TEXT
+    );
+    CREATE TABLE IF NOT EXISTS photos(
+      file_id TEXT PRIMARY KEY, pid TEXT, dt_id TEXT, kind TEXT,
+      path TEXT, bytes INTEGER, status TEXT, fetched_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS pd_projects(
+      pid TEXT PRIMARY KEY, src TEXT, name TEXT, status TEXT, district TEXT, plate TEXT,
+      addr TEXT, tel TEXT, metro TEXT, metro_distance_m INTEGER,
+      rent_raw TEXT, supply TEXT, publish TEXT, layout TEXT, kz TEXT,
+      former_names TEXT, chips_json TEXT, cells_json TEXT, pdphotos_json TEXT,
+      lon REAL, lat REAL, live_at TEXT, updated_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS trend(
+      d TEXT PRIMARY KEY, ssb INTEGER, online INTEGER, pd INTEGER, kzts INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS comments(
+      key TEXT, author TEXT, time TEXT, text TEXT, images_json TEXT, live_at TEXT,
+      PRIMARY KEY(key, time, text)
+    );
+    CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+    CREATE INDEX IF NOT EXISTS idx_changes_snap ON changes(snap_at);
+    """)
+    for col, typ in DOOR_EXTRA_COLS:
+        try:
+            con.execute("ALTER TABLE door_types ADD COLUMN %s %s" % (col, typ))
+        except sqlite3.OperationalError:
+            pass
+    con.commit()
+    return con
+
+
+def last_snapshot(con):
+    r = con.execute("SELECT MAX(snap_at) FROM snapshots").fetchone()
+    return r[0] if r and r[0] else None
+
+
+def write_snapshot(con, snap_at, live_at, projects, door_rows, files_by_dt, changed_pids,
+                   home=None, comments=None, notices=None, ssb_notices=None):
+    prev = last_snapshot(con)
+    prev_map = {}
+    if prev and prev != snap_at:
+        for row in con.execute("SELECT pid, dt_id, rent_flat, turn, online, total, rent_low, rent_high, area_low, area_high FROM snapshots WHERE snap_at=?", (prev,)):
+            prev_map[(row[0], row[1])] = row[2:]
+    prev_proj = {}
+    if prev and prev != snap_at:
+        try:
+            for row in con.execute("SELECT pid, name, tel, district_tel, intro, rule, access_cond, windows_json, facilities_json, tags, status FROM project_snapshots WHERE snap_at=?", (prev,)):
+                prev_proj[row[0]] = row[1:]
+        except sqlite3.OperationalError:
+            pass
+    now_iso = dt.datetime.now().isoformat(timespec="seconds")
+
+    # projects
+    for pr in projects.values():
+        con.execute("""INSERT INTO projects(pid,name,district,address,project_tel,district_tel,lon,lat,metro,intro,rule,access_cond,
+                       facilities_json,windows_json,rent_level,supply_way,raw_json,first_seen,last_seen,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(pid) DO UPDATE SET name=excluded.name,district=excluded.district,address=excluded.address,
+              project_tel=excluded.project_tel,district_tel=excluded.district_tel,lon=excluded.lon,lat=excluded.lat,
+              metro=excluded.metro,intro=excluded.intro,rule=excluded.rule,access_cond=excluded.access_cond,
+              facilities_json=excluded.facilities_json,windows_json=excluded.windows_json,rent_level=excluded.rent_level,
+              supply_way=excluded.supply_way,raw_json=excluded.raw_json,last_seen=excluded.last_seen,updated_at=excluded.updated_at""",
+                  (pr["projectId"], pr["projectName"], pr["projectDistrict"], pr["projectLocation"], pr["projectTel"],
+                   pr["districtTel"], pr["lon"], pr["lat"], json.dumps(pr["metro"], ensure_ascii=False),
+                   pr["projectIntroduction"], pr["distributionRule"], pr["projectAccessConditions"],
+                   json.dumps(pr["facilities"], ensure_ascii=False), json.dumps(pr["windows"], ensure_ascii=False),
+                   str(pr["rentLevel"]), str(pr["supplyWay"]), json.dumps(pr, ensure_ascii=False),
+                   now_iso, now_iso, now_iso))
+        con.execute("""INSERT OR REPLACE INTO project_snapshots(snap_at,pid,name,tel,district_tel,intro,rule,access_cond,
+                       windows_json,facilities_json,tags,status,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (snap_at, pr["projectId"], pr["projectName"], pr["projectTel"], pr["districtTel"],
+                     pr["projectIntroduction"], pr["distributionRule"], pr["projectAccessConditions"],
+                     json.dumps(pr["windows"], ensure_ascii=False), json.dumps(pr["facilities"], ensure_ascii=False),
+                     pr["tags"], pr["listing_status"], json.dumps(pr, ensure_ascii=False)))
+    changes = []
+    # 项目级字段变更（新增项目以 snapshots 上一轮是否出现为准，避免旧库无 project_snapshots 时误报）
+    if prev and prev != snap_at:
+        prev_pids = set(k[0] for k in prev_map)
+        pfields = ("name", "tel", "district_tel", "intro", "rule", "access_cond", "windows_json", "facilities_json", "tags", "status")
+        for pid, pr in projects.items():
+            old = prev_proj.get(pid)
+            new = (pr["projectName"], pr["projectTel"], pr["districtTel"], pr["projectIntroduction"],
+                   pr["distributionRule"], pr["projectAccessConditions"], json.dumps(pr["windows"], ensure_ascii=False),
+                   json.dumps(pr["facilities"], ensure_ascii=False), pr["tags"], pr["listing_status"])
+            if old is None and pid not in prev_pids:
+                changes.append((snap_at, pid, "", pr["projectName"], "", "__new_project__", "", ""))
+            elif old is not None:
+                for i, f in enumerate(pfields):
+                    if old[i] != new[i]:
+                        changes.append((snap_at, pid, "", pr["projectName"], "", "project_" + f,
+                                        str(old[i] or "")[:400], str(new[i] or "")[:400]))
+    # door types + snapshots
+    cur_keys = set()
+    prev_dt_info = {}
+    if prev and prev != snap_at:
+        try:
+            for row in con.execute("SELECT pid,dt_id,dt_name,area_high,note,files_sig FROM dt_file_snapshots WHERE snap_at=?", (prev,)):
+                prev_dt_info[(row[0], row[1])] = row[2:]
+        except sqlite3.OperationalError:
+            pass
+    for pid, ds in door_rows.items():
+        for d in ds:
+            dt_id = d["doorTypeId"] or ("%s|%s" % (d["doorTypeName"], d["areaLow"]))
+            cur_keys.add((pid, dt_id))
+            bc = bedroom_class(d["doorTypeName"])
+            files = {"plans": d["planFiles"], "images": d["imageFiles"], "detail": d["files"]}
+            photo_id = d["planFiles"][0] if d["planFiles"] else None
+            con.execute("""INSERT INTO door_types(pid,dt_id,name,bedroom_class,area_low,area_high,rent_low,rent_high,total,plan_total,
+                             online,rent_flat,turn,offline,note,files_json,photo_file_id,live_at,first_seen,last_seen,updated_at,
+                             door_type_code,online_area_low,online_area_high,online_rent_low,online_rent_high,
+                             offline_area_low,offline_area_high,offline_rent_low,offline_rent_high,raw_files_json)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(pid,dt_id) DO UPDATE SET name=excluded.name,bedroom_class=excluded.bedroom_class,
+                  area_low=excluded.area_low,area_high=excluded.area_high,rent_low=excluded.rent_low,rent_high=excluded.rent_high,
+                  total=excluded.total,plan_total=excluded.plan_total,online=excluded.online,rent_flat=excluded.rent_flat,
+                  turn=excluded.turn,offline=excluded.offline,note=excluded.note,files_json=excluded.files_json,
+                  photo_file_id=excluded.photo_file_id,live_at=excluded.live_at,last_seen=excluded.last_seen,updated_at=excluded.updated_at,
+                  door_type_code=excluded.door_type_code,online_area_low=excluded.online_area_low,online_area_high=excluded.online_area_high,
+                  online_rent_low=excluded.online_rent_low,online_rent_high=excluded.online_rent_high,
+                  offline_area_low=excluded.offline_area_low,offline_area_high=excluded.offline_area_high,
+                  offline_rent_low=excluded.offline_rent_low,offline_rent_high=excluded.offline_rent_high,
+                  raw_files_json=excluded.raw_files_json""",
+                      (pid, dt_id, d["doorTypeName"], bc, num(d["areaLow"]), num(d["areaHigh"]), num(d["rentLow"]), num(d["rentHigh"]),
+                       intg(d["totalFlatNum"]), intg(d["planTotalFlatNum"]), intg(d["onlineFlatNum"]), intg(d["rentFlatNum"]),
+                       intg(d["turnPersonNum"]), intg(d["offlineFlatNum"]), intg(d["rentFlatNote"]),
+                       json.dumps(files, ensure_ascii=False), photo_id, live_at, now_iso, now_iso, now_iso,
+                       str(d["doorTypeCode"] or ""), num(d["onlineAreaLow"]), num(d["onlineAreaHigh"]),
+                       num(d["onlineRentLow"]), num(d["onlineRentHigh"]), num(d["offlineAreaLow"]), num(d["offlineAreaHigh"]),
+                       num(d["offlineRentLow"]), num(d["offlineRentHigh"]), json.dumps(d["files"], ensure_ascii=False)))
+            vals = (intg(d["rentFlatNum"]), intg(d["turnPersonNum"]), intg(d["onlineFlatNum"]), intg(d["totalFlatNum"]),
+                    num(d["rentLow"]), num(d["rentHigh"]), num(d["areaLow"]), num(d["areaHigh"]))
+            con.execute("INSERT OR REPLACE INTO snapshots(snap_at,pid,dt_id,rent_flat,turn,online,total,rent_low,rent_high,area_low,area_high) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        (snap_at, pid, dt_id) + vals)
+            con.execute("INSERT OR REPLACE INTO dt_file_snapshots(snap_at,pid,dt_id,dt_name,area_high,note,files_sig) VALUES(?,?,?,?,?,?,?)",
+                        (snap_at, pid, dt_id, d["doorTypeName"], num(d["areaHigh"]), intg(d["rentFlatNote"]), len(d["files"])))
+            if prev and prev != snap_at:
+                pname = projects.get(pid, {}).get("projectName") or ""
+                old = prev_map.get((pid, dt_id))
+                if old is None:
+                    changes.append((snap_at, pid, dt_id, pname, d["doorTypeName"], "__new_dt__", "", ""))
+                else:
+                    names = ("rent_flat", "turn", "online", "total", "rent_low", "rent_high", "area_low", "area_high")
+                    for i, f in enumerate(names):
+                        if old[i] != vals[i]:
+                            changes.append((snap_at, pid, dt_id, pname, d["doorTypeName"], f,
+                                            "" if old[i] is None else str(old[i]), "" if vals[i] is None else str(vals[i])))
+                prev_dt = prev_dt_info.get((pid, dt_id))
+                if prev_dt:
+                    pname = projects.get(pid, {}).get("projectName") or ""
+                    for f, o, n in (("door_type_name", prev_dt[0], d["doorTypeName"]),
+                                    ("area_high_new", prev_dt[1], num(d["areaHigh"])),
+                                    ("rent_flat_note", prev_dt[2], intg(d["rentFlatNote"])),
+                                    ("files_sig", prev_dt[3], len(d["files"]))):
+                        ov = "" if o is None else str(o)
+                        nv = "" if n is None else str(n)
+                        if ov != nv:
+                            changes.append((snap_at, pid, dt_id, pname, d["doorTypeName"], f, ov, nv))
+    if prev and prev != snap_at:
+        for (pid, dt_id) in prev_map:
+            if (pid, dt_id) not in cur_keys:
+                changes.append((snap_at, pid, dt_id, "", "", "__removed_dt__", "", ""))
+    for ch in changes:
+        con.execute("INSERT INTO changes(snap_at,pid,dt_id,project,dt_name,field,old_val,new_val) VALUES(?,?,?,?,?,?,?,?)", ch)
+    # pd / trend / comments
+    if home:
+        write_home_tables(con, home, projects, live_at, now_iso)
+    if comments:
+        write_comments(con, comments, live_at)
+    con.commit()
+    return prev, changes
+
+
+def write_home_tables(con, home, projects, live_at, now_iso):
+    for pid, rec in home.get("pd", {}).items():
+        cells = rec.get("cells") or {}
+        pr = projects.get(pid) or {}
+        con.execute("""INSERT INTO pd_projects(pid,src,name,status,district,plate,addr,tel,metro,metro_distance_m,
+                       rent_raw,supply,publish,layout,kz,former_names,chips_json,cells_json,pdphotos_json,lon,lat,live_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(pid) DO UPDATE SET src=excluded.src,name=excluded.name,status=excluded.status,
+              district=excluded.district,plate=excluded.plate,addr=excluded.addr,tel=excluded.tel,
+              metro=excluded.metro,metro_distance_m=excluded.metro_distance_m,rent_raw=excluded.rent_raw,
+              supply=excluded.supply,publish=excluded.publish,layout=excluded.layout,kz=excluded.kz,
+              former_names=excluded.former_names,chips_json=excluded.chips_json,cells_json=excluded.cells_json,
+              pdphotos_json=excluded.pdphotos_json,lon=excluded.lon,lat=excluded.lat,live_at=excluded.live_at,
+              updated_at=excluded.updated_at""",
+                    (pid, rec.get("src", "pd"), rec.get("name", ""), rec.get("status", ""),
+                     rec.get("district", ""), cells.get("板块", ""), rec.get("addr", ""), rec.get("tel", ""),
+                     cells.get("地铁", "") or rec.get("metro", ""), rec.get("metro_distance_m"),
+                     cells.get("租金", ""), cells.get("供应", ""), cells.get("发布", ""),
+                     cells.get("户型", "") or rec.get("fy", ""), rec.get("kz", ""),
+                     rec.get("former_names", ""), json.dumps(rec.get("chips") or [], ensure_ascii=False),
+                     json.dumps(cells, ensure_ascii=False), json.dumps([x[0] for x in (rec.get("pdphotos") or [])], ensure_ascii=False),
+                     pr.get("lon"), pr.get("lat"), live_at, now_iso))
+    for t in home.get("trend") or []:
+        if t.get("d"):
+            con.execute("INSERT OR REPLACE INTO trend(d,ssb,online,pd,kzts) VALUES(?,?,?,?,?)",
+                        (t["d"], intg(t.get("ssb")), intg(t.get("online")), intg(t.get("pd")), intg(t.get("kzts"))))
+    con.commit()
+
+
+def write_comments(con, comments, live_at):
+    for k, items in (comments or {}).items():
+        for it in items:
+            con.execute("INSERT OR REPLACE INTO comments(key,author,time,text,images_json,live_at) VALUES(?,?,?,?,?,?)",
+                        (k, str(it.get("author") or ""), str(it.get("time") or ""), str(it.get("text") or ""),
+                         json.dumps(it.get("images") or [], ensure_ascii=False), live_at))
+    con.commit()
+
+
+def sync_photos_table(con, pid_by_fid=None):
+    if not os.path.isdir(PHOTO_DIR):
+        return 0
+    now_iso = dt.datetime.now().isoformat(timespec="seconds")
+    pid_by_fid = pid_by_fid or {}
+    n = 0
+    for fn in os.listdir(PHOTO_DIR):
+        if not fn.endswith(".jpg"):
+            continue
+        fid = fn[:-4]
+        path = os.path.join(PHOTO_DIR, fn)
+        pid, dt_id, kind = pid_by_fid.get(fid, ("", "", ""))
+        con.execute("""INSERT INTO photos(file_id,pid,dt_id,kind,path,bytes,status,fetched_at)
+            VALUES(?,?,?,?,?,?,'ok',?)
+            ON CONFLICT(file_id) DO UPDATE SET pid=excluded.pid,dt_id=excluded.dt_id,kind=excluded.kind,
+              path=excluded.path,bytes=excluded.bytes,status='ok',fetched_at=excluded.fetched_at""",
+                    (fid, pid, dt_id, kind, path, os.path.getsize(path), now_iso))
+        n += 1
+    con.commit()
+    return n
+
+
+def build_exports(con, snap_at, live_at, projects, door_rows, home=None, comments=None,
+                  ssb_notices=None, ssb_list_count=0, ssb_status="no_cookie"):
+    snapkey = re.sub(r"[^0-9]", "", snap_at)[:12]
+    rows = []
+    for pid, pr in projects.items():
+        ds = door_rows.get(pid) or []
+        rents = [num(d["rentLow"]) for d in ds if num(d["rentLow"]) is not None]
+        areas = [num(d["areaLow"]) for d in ds if num(d["areaLow"]) is not None]
+        types = []
+        for d in ds:
+            n = d["doorTypeName"]
+            if n and n not in types:
+                types.append(n)
+        rows.append({
+            "owner_id": OWNER_ID, "item_key": "v2p|" + pid, "snapshot_date": snap_at,
+            "source_type": "ssb_proj", "project_key": pid, "project": pr["projectName"],
+            "township": pr["projectDistrict"], "layout": "、".join(types) or None,
+            "bedroom_class": None, "area": round(min(areas), 2) if areas else None,
+            "rent": round(min(rents), 2) if rents else None, "floor": None, "move_in": None,
+            "built_year": None, "built_year_raw": None,
+            "source_url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=%s&supplyWay=2&isQingnian=0" % pid,
+            "source_date": snap_at[:10], "detail_json": pr, "photo_ref": None,
+        })
+    for pid, ds in door_rows.items():
+        pname = (projects.get(pid) or {}).get("projectName") or "未标注"
+        district = (projects.get(pid) or {}).get("projectDistrict") or ""
+        for d in ds:
+            dt_id = d["doorTypeId"] or ("%s|%s" % (d["doorTypeName"], d["areaLow"]))
+            fid = d["planFiles"][0] if d["planFiles"] else None
+            purl = (PHOTO_BASE + fid + ".jpg") if fid and os.path.exists(os.path.join(PHOTO_DIR, fid + ".jpg")) else None
+            dj = dict(d)
+            dj["photo_file_id"] = fid
+            dj["photo_url"] = purl
+            rows.append({
+                "owner_id": OWNER_ID, "item_key": "v2d|%s|%s" % (pid, dt_id),
+                "snapshot_date": snap_at, "source_type": "ssb_dt", "project_key": pid,
+                "project": pname, "township": district, "layout": d["doorTypeName"] or None,
+                "bedroom_class": bedroom_class(d["doorTypeName"]),
+                "area": num(d["areaLow"]), "rent": num(d["rentLow"]),
+                "floor": None, "move_in": None, "built_year": None, "built_year_raw": None,
+                "source_url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=%s&supplyWay=2&isQingnian=0" % pid,
+                "source_date": snap_at[:10], "detail_json": dj, "photo_ref": purl,
+            })
+    out_rows = os.path.join(DATA, "db_rows_%s.json" % snapkey)
+    save_json(out_rows, rows)
+
+    home = home or {"pd": {}, "trend": []}
+    pd_list = []
+    notices = [norm_ssb_notice(n, projects) for n in (ssb_notices or [])]
+    for pid, rec in home.get("pd", {}).items():
+        cells = rec.get("cells") or {}
+        p = projects.get(pid) or {}
+        pd_list.append({
+            "pid": pid, "name": rec.get("name"), "status": rec.get("status"),
+            "district": rec.get("district"), "plate": cells.get("板块", ""),
+            "addr": rec.get("addr"), "tel": rec.get("tel"),
+            "metro": cells.get("地铁", "") or rec.get("metro", ""),
+            "metro_distance_m": rec.get("metro_distance_m"),
+            "rent_raw": cells.get("租金", ""), "supply": cells.get("供应", ""),
+            "publish": cells.get("发布", ""), "layout": cells.get("户型", "") or rec.get("fy", ""),
+            "kz": rec.get("kz"), "chips": rec.get("chips") or [], "badges": rec.get("badges") or [],
+            "former_names": rec.get("former_names", ""), "listing_status": rec.get("listing_status", ""),
+            "pdphotos": [x[0] for x in (rec.get("pdphotos") or [])],
+            "lon": p.get("lon"), "lat": p.get("lat"), "cmt_key": rec.get("cmt_key", ""),
+        })
+        if rec.get("status") in ("待供应", "在建"):
+            notices.append({
+                "pid": pid, "projectName": rec.get("name"), "planSupplyDate": cells.get("供应", ""),
+                "planRentLevel": cells.get("租金", ""), "projectAddress": rec.get("addr", ""),
+                "contact": rec.get("tel", ""), "orgName": "", "status": rec.get("status"),
+                "layout": cells.get("户型", ""), "publishDate": cells.get("发布", ""),
+                "source": "lease_home_pd",
+            })
+    photo_index = load_json(os.path.join(DATA, "photo_index.json"), {})
+    extras = {
+        "owner_id": OWNER_ID, "exported_at": live_at, "snapshot_at": snap_at,
+        "pd_projects": pd_list, "trend": home.get("trend") or [],
+        "comments": [dict({"key": k}, **it) for k, items in (comments or {}).items() for it in items],
+        "photo_index": photo_index, "notices": notices,
+        "ssb_notices": ssb_notices or [], "ssb_list_count": ssb_list_count, "ssb_status": ssb_status,
+        "summary": {
+            "projects": len(projects), "door_types": sum(len(v) for v in door_rows.values()),
+            "pd_projects": len(pd_list), "trend_days": len(home.get("trend") or []),
+            "comments": len([1 for k, v in (comments or {}).items() for it in v]),
+            "photos": len([f for f in os.listdir(PHOTO_DIR) if f.endswith(".jpg")]) if os.path.isdir(PHOTO_DIR) else 0,
+        },
+    }
+    save_json(os.path.join(DATA, "extras.json"), extras)
+    pack = {
+        "pack_version": 5, "exported_at": live_at, "snapshot_at": snap_at,
+        "source_label": "随申办实时·完整库 v3（登录采集，%s）" % live_at,
+        "projects": len(projects), "door_types": sum(len(v) for v in door_rows.values()),
+        "pd_projects": len(pd_list), "photos": extras["summary"]["photos"],
+        "project_rows": [], "notices": notices,
+        "extras_file": "data/extras.json", "ssb_notice_status": ssb_status,
+    }
+    save_json(os.path.join(DATA, "base_pack.json"), pack)
+    # 静态快照包：前端优先直读，免去大包云库导入；prev_dt 只保留增量比对所需字段
+    snaps = [r[0] for r in con.execute("SELECT DISTINCT snap_at FROM snapshots ORDER BY snap_at")]
+    prev_snap = snaps[snaps.index(snap_at) - 1] if snap_at in snaps and snaps.index(snap_at) > 0 else ""
+    prev_dt = {}
+    if prev_snap:
+        for r in con.execute("SELECT pid,dt_id,rent_flat,turn,rent_low FROM snapshots WHERE snap_at=?", (prev_snap,)):
+            prev_dt["v2d|%s|%s" % (r[0], r[1])] = {"rentFlatNum": r[2], "turnPersonNum": r[3], "rentLow": r[4]}
+    save_json(os.path.join(DATA, "delta_prev.json"), {"prev_snapshot_at": prev_snap, "prev_dt": prev_dt})
+    save_json(os.path.join(DATA, "latest_snapshot.json"), {
+        "snap_at": snap_at, "prev_snapshot_at": prev_snap, "rows": rows,
+        "meta": {"projects": len(projects), "door_types": sum(len(v) for v in door_rows.values()),
+                 "pd_projects": len(pd_list), "photos": extras["summary"]["photos"],
+                 "ssb_notice_status": ssb_status, "exported_at": live_at},
+    })
+    return out_rows, len(rows), extras
+
+
+# ---------------- 图片 ----------------
+def photo_plan(projects, door_rows):
+    order, seen = [], set()
+    for tier_only in (True, False):
+        for pid, ds in door_rows.items():
+            pr = projects.get(pid) or {}
+            dist = pr.get("projectDistrict") or ""
+            if dist not in T1 and dist not in T2:
+                continue
+            if tier_only and dist not in T1:
+                continue
+            for d in ds:
+                name = d["doorTypeName"] or ""
+                if not re.search(r"二居|三居|二室|三室|两室|两居", name):
+                    continue
+                ah = num(d["areaHigh"])
+                if ah is None or ah < 60:
+                    continue
+                for fid in d["planFiles"]:
+                    if fid in seen:
+                        continue
+                    seen.add(fid)
+                    order.append((pid, fid))
+    return order
+
+
+def photo_plan_all(projects, door_rows, core_pids=None, all_photos=False):
+    """返回 [(pid, fid, kind)]；all_photos=True 时返回全部 6818 张。"""
+    seen, out = set(), []
+    if all_photos:
+        for pid, ds in door_rows.items():
+            for d in ds:
+                for fid in d["planFiles"]:
+                    if fid not in seen:
+                        seen.add(fid); out.append((pid, fid, "1"))
+                for fid in d["imageFiles"]:
+                    if fid not in seen:
+                        seen.add(fid); out.append((pid, fid, "2"))
+        return out
+    for pid, fid in photo_plan(projects, door_rows):
+        if fid not in seen:
+            seen.add(fid)
+            out.append((pid, fid, "1"))
+    core = set(str(x) for x in (core_pids or []))
+    focus = [pid for pid, ds in door_rows.items() if pid in core]
+    others = [pid for pid, ds in door_rows.items() if pid not in core]
+    for round_no, pid_list in enumerate((focus, others)):
+        for pid in pid_list:
+            pr = projects.get(pid) or {}
+            if pr.get("projectDistrict") not in (T1 | T2):
+                continue
+            for d in door_rows[pid]:
+                imgs = d.get("imageFiles") or []
+                if round_no == 1 and not (d.get("planFiles") or []):
+                    continue
+                cap = 6 if round_no == 0 else 0
+                for fid in imgs[:cap]:
+                    if fid in seen:
+                        continue
+                    seen.add(fid)
+                    out.append((pid, fid, "2"))
+    return out
+
+
+def write_photo_index(projects, door_rows, home=None):
+    idx = {}
+    for pid, ds in door_rows.items():
+        plans = [fid for d in ds for fid in (d.get("planFiles") or [])
+                 if os.path.exists(os.path.join(PHOTO_DIR, fid + ".jpg"))]
+        images = [fid for d in ds for fid in (d.get("imageFiles") or [])
+                  if os.path.exists(os.path.join(PHOTO_DIR, fid + ".jpg"))]
+        if plans or images:
+            idx[pid] = {"plans": list(dict.fromkeys(plans)), "images": list(dict.fromkeys(images))}
+    for pid, rec in ((home or {}).get("pd") or {}).items():
+        pds = [x[0] for x in (rec.get("pdphotos") or [])
+               if os.path.exists(os.path.join(PHOTO_DIR, x[0] + ".jpg"))]
+        if pds:
+            e = idx.setdefault(pid, {"plans": [], "images": []})
+            e["pdphotos"] = list(dict.fromkeys(pds))
+    save_json(os.path.join(DATA, "photo_index.json"), idx)
+    return idx
+
+
+def download_photos(api, projects, door_rows, core_pids=None, all_photos=False, home=None):
+    plan = photo_plan_all(projects, door_rows, core_pids, all_photos)
+    pd_plan = []
+    for pid, rec in ((home or {}).get("pd") or {}).items():
+        for fid, fname, path in (rec.get("pdphotos") or []):
+            pd_plan.append((pid, fid, "pd", "/api/pdphoto?path=" + urllib.parse.quote(path, safe="/")))
+    os.makedirs(PHOTO_DIR, exist_ok=True)
+    jobs = [(pid, fid, kind, "/api/doortype_photo?fileId=" + urllib.parse.quote(fid)) for pid, fid, kind in plan] + pd_plan
+    todo = [j for j in jobs if not (os.path.exists(os.path.join(PHOTO_DIR, j[1] + ".jpg"))
+                                   and os.path.getsize(os.path.join(PHOTO_DIR, j[1] + ".jpg")) > 500)]
+
+    def fetch_one(job):
+        pid, fid, kind, url = job
+        path = os.path.join(PHOTO_DIR, fid + ".jpg")
+        try:
+            raw = api.raw(url, timeout=45)
+            if not raw or len(raw) < 500 or raw[:3] not in (b"\xff\xd8\xff", b"\x89PN"):
+                return False
+            with open(path, "wb") as f:
+                f.write(raw)
+            return True
+        except Exception:
+            return False
+
+    new = fail = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        for i, ok in enumerate(pool.map(fetch_one, todo), 1):
+            if ok:
+                new += 1
+            else:
+                fail += 1
+            if i % 200 == 0:
+                print("    下载进度 %d / %d（新 %d，失败 %d）" % (i, len(todo), new, fail))
+    idx = write_photo_index(projects, door_rows, home)
+    total_imgs = len([f for f in os.listdir(PHOTO_DIR) if f.endswith(".jpg")])
+    print("    图片清单 %d 张（户型+实景+pdphoto），新下载 %d，失败 %d；有图项目 %d，本地图片总数 %d" % (
+        len(jobs), new, fail, len(idx), total_imgs))
+    return total_imgs
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--once", action="store_true")
+    ap.add_argument("--photos", action="store_true", help="下载缺失的优先户型图与实景照片")
+    ap.add_argument("--all-photos", action="store_true", help="下载全部 6818 张户型/实景 + 234 张 pdphoto")
+    ap.add_argument("--photos-only", action="store_true", help="仅补图并重建 photo_index.json，不写新快照")
+    ap.add_argument("--comments", action="store_true", help="全量探测 /api/comments（约 2 分钟）")
+    ap.add_argument("--comments-fast", action="store_true", help="只探测已知有评论与待供应/在建项目的评论")
+    ap.add_argument("--core-pids", default="", help="核心候选 pid 列表 JSON 文件（实景照片优先）")
+    ap.add_argument("--use-cache", action="store_true", help="不请求接口，仅用 data/lease/dt_*.json 生成快照")
+    ap.add_argument("--no-refresh", action="store_true", help="有缓存的用缓存，没缓存的才请求")
+    ap.add_argument("--smart", action="store_true", help="智能增量：只重拉首页在线数变化/新增项目，每 N 小时自动全量一次")
+    ap.add_argument("--full-every-hours", type=float, default=6.0, help="智能模式下的全量刷新间隔（小时）")
+    ap.add_argument("--snap-label", default="", help="快照时间标签，默认当前时间 YYYY-MM-DD HH:MM")
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--max-projects", type=int, default=0)
+    args = ap.parse_args()
+    if not args.once:
+        ap.print_help()
+        return
+    load_local_credentials()
+    os.makedirs(LEASE_DIR, exist_ok=True)
+    os.makedirs(PHOTO_DIR, exist_ok=True)
+    snap_at = args.snap_label or dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    live_at = snap_at
+
+    api = None
+    universe = {}
+    home = {"ssb": {}, "pd": {}, "trend": []}
+    ssb_notices, ssb_list_count, ssb_status, native_rows = [], 0, "no_cookie", []
+    cached_pids = sorted(os.path.basename(f)[3:-5] for f in os.listdir(LEASE_DIR) if re.match(r"dt_\d+\.json$", f))
+    if args.use_cache:
+        for pid in cached_pids:
+            universe[pid] = {"projectId": pid, "src": "随申办"}
+        print("[1/4] 离线模式：本地缓存 %d 个项目" % len(universe))
+    else:
+        email = os.environ.get("LEASE_EMAIL", "").strip()
+        pw = os.environ.get("LEASE_PW", "").strip()
+        if not email or not pw:
+            sys.exit("未设置 LEASE_EMAIL / LEASE_PW 环境变量（账号密码只在环境变量里）。")
+        api = Lease()
+        print("[1/4] 登录 lease.tfworks.cn 并全量解析首页 + map_all…")
+        api.login(email, pw)
+        html_text = api.text("/")
+        home = parse_homepage(html_text)
+        save_json(os.path.join(DATA, "home_parsed.json"), home)
+        universe = discover_projects(api, home)
+        print("    首页：随申办 %d + 明珠在线 %d；趋势 %d 天；并集 %d（本地缓存 %d）" % (
+            len(home["ssb"]), len(home["pd"]), len(home["trend"]), len(universe), len(cached_pids)))
+        # 随申办原生接口（Cookie）：供应预告 + 官方项目清单，补上 lease 首页尚未收录的新上架项目
+        cookie = os.environ.get("SSB_COOKIE", "").strip()
+        if cookie:
+            try:
+                native_rows = fetch_ssb_list(cookie)
+                ssb_notices = fetch_ssb_notices(cookie)
+                ssb_list_count = len(native_rows)
+                ssb_status = "ok"
+                added_native = 0
+                for x in native_rows:
+                    pid = str(x.get("projectId") or "")
+                    if not pid:
+                        continue
+                    ref = universe.get(pid)
+                    if ref is None:
+                        ref = universe[pid] = {"projectId": pid, "src": "随申办", "from_native": True}
+                        added_native += 1
+                    ref["native"] = {
+                        "ringRoad": x.get("ringRdName") or "", "street": x.get("streetName") or "",
+                        "districtTel": x.get("districtTel") or "",
+                        "supplyWay": str(x.get("supplyWay") or ""),
+                        "layout": x.get("rentDoorTypeName") or "",
+                        "district": x.get("districtName") or "",
+                    }
+                    if not ref.get("name"):
+                        ref["name"] = x.get("projectName") or ""
+                    if not ref.get("addr"):
+                        ref["addr"] = x.get("projectLocation") or ""
+                    if not ref.get("district"):
+                        ref["district"] = x.get("districtName") or ""
+                    if not ref.get("tel"):
+                        ref["tel"] = x.get("projectTel") or ""
+                print("    随申办原生：getNotice %d 条；getProjectList %d 条（新增未上架项目 %d 个）" % (
+                    len(ssb_notices), ssb_list_count, added_native))
+            except Exception as exc:
+                ssb_status = "error:" + str(exc)[:100]
+                print("    随申办原生接口失败：%s" % ssb_status)
+    if args.max_projects:
+        universe = dict(list(universe.items())[:args.max_projects])
+    ssb_pids = [pid for pid, ref in universe.items() if ref.get("src") in ("随申办", "ssb") or not ref.get("src")]
+    if args.use_cache:
+        ssb_pids = [pid for pid in cached_pids]
+
+    print("[2/4] 拉取各随申办项目全字段户型数据（%d 个，明珠在线 %d 个不走此接口）…" % (
+        len(ssb_pids), len(universe) - len(ssb_pids)))
+    raw_details = {}
+    from_cache = 0
+    failed = []
+    if args.use_cache:
+        for pid in ssb_pids:
+            d = load_json(os.path.join(LEASE_DIR, "dt_%s.json" % pid))
+            if d and d.get("ok"):
+                raw_details[pid] = d
+                from_cache += 1
+            else:
+                failed.append((pid, "无缓存"))
+    else:
+        refresh_all = not args.no_refresh
+        refresh_pids = None
+        smart_label = "全量刷新"
+        if args.smart and not args.no_refresh:
+            lf = load_json(os.path.join(DATA, "last_full.json"), {}) or {}
+            last_at = lf.get("at") or ""
+            need_full = True
+            if last_at:
+                try:
+                    hours = (dt.datetime.now() - dt.datetime.strptime(last_at, "%Y-%m-%d %H:%M")).total_seconds() / 3600.0
+                    need_full = hours >= args.full_every_hours
+                except ValueError:
+                    need_full = True
+            if need_full:
+                refresh_all = True
+                smart_label = "距上次全量已超 %g 小时，本轮全量" % args.full_every_hours
+            else:
+                refresh_all = False
+                refresh_pids = smart_refresh_set(home, ssb_pids)
+                smart_label = "首页比对：仅 %d / %d 个项目有变化需重拉" % (len(refresh_pids), len(ssb_pids))
+        print("    %s" % smart_label)
+
+        def work(pid):
+            do_refresh = refresh_all if refresh_pids is None else (pid in refresh_pids)
+            return pid, fetch_doortypes(api, pid, refresh=do_refresh)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+            futs = [pool.submit(work, pid) for pid in ssb_pids]
+            done = 0
+            for fut in concurrent.futures.as_completed(futs):
+                pid, (d, was_cached) = fut.result()
+                done += 1
+                if d.get("ok"):
+                    raw_details[pid] = d
+                    if was_cached:
+                        from_cache += 1
+                else:
+                    failed.append((pid, d.get("error")))
+                if done % 150 == 0:
+                    print("    已取 %d / %d（失败 %d，缓存命中 %d）" % (done, len(ssb_pids), len(failed), from_cache))
+        print("    成功 %d（其中缓存兜底 %d），失败 %d" % (len(raw_details), from_cache, len(failed)))
+
+    projects, door_rows = {}, {}
+    for pid, d in raw_details.items():
+        p = d.get("project") or {}
+        projects[pid] = project_struct(pid, p, live_at, universe.get(pid) or {})
+        door_rows[pid] = [door_struct(it, live_at) for it in (d.get("doorTypes") or [])]
+    # 明珠在线项目纳入统一项目表（无户型明细，以首页内联字段为准）
+    for pid, ref in universe.items():
+        if pid not in projects and ref.get("src") in ("明珠在线", "pd"):
+            projects[pid] = project_struct(pid, {}, live_at, ref)
+            door_rows[pid] = []
+
+    core_pids = load_json(args.core_pids, []) if args.core_pids else []
+    known_comments = load_json(os.path.join(DATA, "comments.json"), {})
+    comments = dict(known_comments)
+    if args.photos_only:
+        email = os.environ.get("LEASE_EMAIL", "").strip()
+        pw = os.environ.get("LEASE_PW", "").strip()
+        if not email or not pw:
+            sys.exit("未设置 LEASE_EMAIL / LEASE_PW 环境变量。")
+        api = Lease(); api.login(email, pw)
+        print("[补图] 核心候选 %d 个，全量=%s…" % (len(core_pids), args.all_photos))
+        download_photos(api, projects, door_rows, core_pids, args.all_photos, home)
+        pid_by_fid = {}
+        for pid, ds in door_rows.items():
+            for d in ds:
+                for fid in d["planFiles"]:
+                    pid_by_fid[fid] = (pid, d["doorTypeId"], "1")
+                for fid in d["imageFiles"]:
+                    pid_by_fid[fid] = (pid, d["doorTypeId"], "2")
+        for pid, rec in (home.get("pd") or {}).items():
+            for fid, _, _ in (rec.get("pdphotos") or []):
+                pid_by_fid[fid] = (pid, "", "pd")
+        con = db_open()
+        print("    photos 表同步 %d 张" % sync_photos_table(con, pid_by_fid))
+        con.close()
+        return
+
+    if api is not None and (args.comments or args.comments_fast):
+        all_keys = [r.get("cmt_key") for r in home["ssb"].values()] + [r.get("cmt_key") for r in home["pd"].values()]
+        if args.comments:
+            print("[2b] 全量探测评论接口（%d 个 key）…" % len(all_keys))
+            comments = fetch_comments(api, all_keys)
+        else:
+            fast = list(known_comments.keys())
+            for r in home["pd"].values():
+                if r.get("status") in ("待供应", "在建") and r.get("cmt_key"):
+                    fast.append(r["cmt_key"])
+            fast = list(dict.fromkeys(fast))
+            print("[2b] 快速探测评论（%d 个 key）…" % len(fast))
+            delta = fetch_comments(api, [], fast)
+            comments.update(delta)
+        save_json(os.path.join(DATA, "comments.json"), comments)
+        print("    非空评论 %d 个 key" % len(comments))
+
+    con = db_open()
+    prev, changes = write_snapshot(con, snap_at, live_at, projects, door_rows, None, None,
+                                   home=home, comments=comments)
+    print("[3/4] 快照 %s 已入库：%d 项目 / %d 户型 / %d 明珠在线 / %d 趋势天；上一快照 %s，变化 %d 条" % (
+        snap_at, len(projects), sum(len(v) for v in door_rows.values()), len(home["pd"]),
+        len(home["trend"]), prev or "无", len(changes)))
+
+    if args.photos or args.all_photos:
+        print("[3b] 补齐图片…")
+        total_imgs = download_photos(api, projects, door_rows, core_pids, args.all_photos, home)
+    else:
+        write_photo_index(projects, door_rows, home)
+        total_imgs = len([f for f in os.listdir(PHOTO_DIR) if f.endswith(".jpg")]) if os.path.isdir(PHOTO_DIR) else 0
+    pid_by_fid = {}
+    for pid, ds in door_rows.items():
+        for d in ds:
+            for fid in d["planFiles"]:
+                pid_by_fid[fid] = (pid, d["doorTypeId"], "1")
+            for fid in d["imageFiles"]:
+                pid_by_fid[fid] = (pid, d["doorTypeId"], "2")
+    for pid, rec in (home.get("pd") or {}).items():
+        for fid, _, _ in (rec.get("pdphotos") or []):
+            pid_by_fid[fid] = (pid, "", "pd")
+    sync_photos_table(con, pid_by_fid)
+
+    delta = {"added_dt": 0, "removed_dt": 0, "rent_flat_up": 0, "rent_flat_down": 0, "rent_flat_zero_to_pos": 0,
+             "turn_up": 0, "turn_down": 0, "rent_changed": 0, "project_fields": 0,
+             "new_projects": 0, "detail_changes": 0}
+    for ch in changes:
+        f, o, n = ch[5], ch[6], ch[7]
+        if f == "__new_dt__":
+            delta["added_dt"] += 1
+        elif f == "__removed_dt__":
+            delta["removed_dt"] += 1
+        elif f == "__new_project__":
+            delta["new_projects"] += 1
+        elif f.startswith("project_"):
+            delta["project_fields"] += 1
+        elif f in ("door_type_name", "area_high_new", "rent_flat_note", "files_sig"):
+            delta["detail_changes"] += 1
+        elif f == "rent_flat":
+            if (o in ("", "0")) and n not in ("", "0"):
+                delta["rent_flat_zero_to_pos"] += 1
+            if o != "" and n != "" and int(float(n)) > int(float(o)):
+                delta["rent_flat_up"] += 1
+            if o != "" and n != "" and int(float(n)) < int(float(o)):
+                delta["rent_flat_down"] += 1
+        elif f == "turn":
+            if o != "" and n != "" and int(float(n)) > int(float(o)):
+                delta["turn_up"] += 1
+            if o != "" and n != "" and int(float(n)) < int(float(o)):
+                delta["turn_down"] += 1
+        elif f in ("rent_low", "rent_high"):
+            delta["rent_changed"] += 1
+    rows_path, nrows, extras = build_exports(con, snap_at, live_at, projects, door_rows, home,
+                                             comments, ssb_notices, ssb_list_count, ssb_status)
+    summary = {
+        "snap_at": snap_at, "prev_snap_at": prev, "projects": len(projects),
+        "door_types": sum(len(v) for v in door_rows.values()),
+        "pd_projects": len(home["pd"]), "trend_days": len(home["trend"]),
+        "photos_total": total_imgs, "failed_projects": len(failed),
+        "from_cache": from_cache, "changes": len(changes), "delta": delta,
+        "db_rows_file": rows_path, "db_rows": nrows, "extras": extras["summary"],
+        "ssb_notice_status": ssb_status,
+        "snapshots": [r[0] for r in con.execute("SELECT DISTINCT snap_at FROM snapshots ORDER BY snap_at")],
+    }
+    save_json(os.path.join(DATA, "last_run.json"), summary)
+    if api is not None and not args.use_cache and (not args.smart or refresh_all):
+        save_json(os.path.join(DATA, "last_full.json"), {"at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                                         "refreshed": len(ssb_pids)})
+    con.close()
+    print("[4/4] 导出：%s（%d 行）+ extras.json；本地图片 %d" % (rows_path, nrows, total_imgs))
+    print("    本轮变化：%s" % json.dumps(delta, ensure_ascii=False))
+    print("    已有快照：%s" % ", ".join(summary["snapshots"][-5:]))
+
+
+if __name__ == "__main__":
+    main()

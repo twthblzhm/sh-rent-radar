@@ -12,9 +12,10 @@ const SSB_NOTICE_LIST_URL = "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/r
 /* 随申办详情/列表 H5 未登录直接打开时，接口返回登录拦截 code=10000，但 H5 不跳登录只显示全空白。
  * 统一走一网通办官方入口 login.jsp?redirect_uri=：未登录保留回跳地址展示扫码/密码登录；已登录自动经 jump.do 桥接回目标页并种下会话 Cookie。 */
 const SSB_LOGIN_ENTRY = "https://zwdtuser.sh.gov.cn/uc/login/login.jsp?redirect_uri=";
+const SSB_SSO_BRIDGE = "https://zwdt.sh.gov.cn/smzy/shspace/loginsso/in?callback=";
 function ssbOpenUrl(url) {
   const u = String(url || "");
-  if (u.indexOf("https://zwdt.sh.gov.cn/") === 0 || u.indexOf("http://zwdt.sh.gov.cn/") === 0 || u.indexOf("https://www.zwdt.sh.gov.cn/") === 0) return SSB_LOGIN_ENTRY + encodeURIComponent(u);
+  if (u.indexOf("https://zwdt.sh.gov.cn/") === 0 || u.indexOf("http://zwdt.sh.gov.cn/") === 0 || u.indexOf("https://www.zwdt.sh.gov.cn/") === 0) return SSB_LOGIN_ENTRY + encodeURIComponent(SSB_SSO_BRIDGE + encodeURIComponent(u));
   return u;
 }
 
@@ -1810,7 +1811,7 @@ function openDetail(pid, key, nameHint) {
       '<a class="btn primary" href="' + esc(ssbOpenUrl(srcUrl)) + '" target="_blank" rel="noopener">随申办查看/申请</a>' +
       (mapUrl ? '<a class="btn" href="' + esc(mapUrl) + '" target="_blank" rel="noopener">高德导航</a>' : "") +
     '</div>' +
-    '<div class="note" style="margin-top:4px">随申办详情需本人登录（Cookie 不跨浏览器共享，未登录直接开旧链接会显示空白页）。点上方按钮进官方入口，用「随申办」App 扫码或账号密码登录后会自动跳回该项目。</div>' +
+    '<div class="note" style="margin-top:4px">随申办详情需本人登录（Cookie 不跨浏览器共享，未登录直接开旧链接会显示空白页）。点上方按钮进官方入口，用「随申办」App 扫码或账号密码登录后会自动跳回该项目（若刚登录完落到空白页，回本页再点一次即可直达）。</div>' +
     '<h3>关键信息</h3>' +
     '<div class="kv">' +
       '<span>地址</span><span>' + esc(pj.projectLocation || "未标注") + '</span>' +

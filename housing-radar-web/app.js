@@ -9,6 +9,14 @@ const SSB_PROJECT_URL = function (pid) {
   return "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=" + encodeURIComponent(pid) + "&supplyWay=2&isQingnian=0";
 };
 const SSB_NOTICE_LIST_URL = "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-find";
+/* 随申办详情/列表 H5 未登录直接打开时，接口返回登录拦截 code=10000，但 H5 不跳登录只显示全空白。
+ * 统一走一网通办官方入口 login.jsp?redirect_uri=：未登录保留回跳地址展示扫码/密码登录；已登录自动经 jump.do 桥接回目标页并种下会话 Cookie。 */
+const SSB_LOGIN_ENTRY = "https://zwdtuser.sh.gov.cn/uc/login/login.jsp?redirect_uri=";
+function ssbOpenUrl(url) {
+  const u = String(url || "");
+  if (u.indexOf("https://zwdt.sh.gov.cn/") === 0 || u.indexOf("http://zwdt.sh.gov.cn/") === 0 || u.indexOf("https://www.zwdt.sh.gov.cn/") === 0) return SSB_LOGIN_ENTRY + encodeURIComponent(u);
+  return u;
+}
 
 const AMAP_HOST = "https://restapi.amap.com";
 /* 数据源：GitHub Pages（每小时由 Actions 刷新）。在 Pages 上同源直读；非 Pages 域名调试时跨域读 Pages。 */
@@ -1264,7 +1272,7 @@ function renderItemCard(x, extra) {
       '<div class="item-actions">' +
         '<button type="button" data-act="detail" data-pid="' + esc(x.pid) + '" data-key="' + esc(x.key) + '">详情 / 全户型</button>' +
         (x.tel ? '<a class="btn" href="tel:' + esc(telDigits(x.tel)) + '">打电话</a>' : '') +
-        (x.sourceUrl ? '<a class="btn primary" href="' + esc(x.sourceUrl) + '" target="_blank" rel="noopener">去随申办看</a>' : '') +
+        (x.sourceUrl ? '<a class="btn primary" href="' + esc(ssbOpenUrl(x.sourceUrl)) + '" target="_blank" rel="noopener">去随申办看</a>' : '') +
       '</div>' +
     '</div></div></div>';
 }
@@ -1582,10 +1590,10 @@ function renderLaunch() {
 /* ---------- 渲染：设置 ---------- */
 function clientSsbLabel(st) {
   const s = String(st || "");
-  if (s === "ok") return "正常（随申办 Cookie 有效）";
+  if (s === "ok") return "正常（采集端服务器随申办 Cookie 有效）";
   if (!s || s.indexOf("no_cookie") === 0) return "未配置 SSB_COOKIE（未启用随申办原生接口）";
   if (s.indexOf("查询次数") >= 0 || s.indexOf("上限") >= 0) return "触发随申办查询次数上限（已降级缓存）";
-  if (s.indexOf("会话") >= 0 || s.indexOf("鉴权") >= 0 || s.indexOf("Cookie") >= 0) return "随申办 Cookie 已失效或鉴权失败（请更新仓库 Secret：SSB_COOKIE）";
+  if (s.indexOf("会话") >= 0 || s.indexOf("鉴权") >= 0 || s.indexOf("Cookie") >= 0) return "采集端随申办 Cookie 已失效或鉴权失败（由维护者更新仓库 Secret：SSB_COOKIE）";
   if (s.indexOf("error:") === 0) return "随申办接口异常（已降级缓存）：" + s.slice(6, 70);
   return s || "未配置";
 }
@@ -1655,7 +1663,7 @@ function renderSettings() {
     storeDesc + '<br>当前数据：<b>' + esc(state.snapCur) + '</b>（随申办项目 <b>' + ssbCnt + '</b> / 明珠在线 ' + pdCount + ' / 户型 ' + (meta.door_types || state.evaluated.length) +
     '，本地图片 ' + (state.photoSet ? state.photoSet.size : (meta.photos || 0)) + ' 张），上一轮对比快照 <b>' + esc(state.snapPrev || "无") + '</b>。' +
     (meta.refresh_label ? '<br>本轮刷新说明：' + esc(meta.refresh_label) + '（新拉 ' + (meta.refreshed_count != null ? meta.refreshed_count : "—") + ' 个、复用缓存 ' + (meta.from_cache != null ? meta.from_cache : "—") + ' 个，明细拉取时间逐卡片标注）。' : '') +
-    '<br>来源：随申办保租房接口同源字段 + 首页内联详情 + 明珠在线运营机构项目 + 70 天趋势 + 实况评论 + 供应预告；随申办原生接口当前状态：<b>' + esc(statusText) + '</b>。' +
+    '<br>来源：随申办保租房接口同源字段 + 首页内联详情 + 明珠在线运营机构项目 + 70 天趋势 + 实况评论 + 供应预告；采集端服务器随申办 Cookie 状态（仅影响后台定时采集，与你浏览器打开详情页无关）：<b>' + esc(statusText) + '</b>。' +
     '<br>字段含义：rentFlatNum=可租套数、turnPersonNum=轮候人数、onlineFlatNum=在线套数、totalFlatNum=总套数、areaLow/High=面积区间、rentLow/High=月租区间（均按户型套型原文，非单套）。' +
     (ex.ssb_status && ex.ssb_status !== "ok" ? '<br><span class="err">提示：若随申办 Cookie 失效或触及查询上限，原生可租/轮候环比与预告会走降级路径；请由站点维护者在 GitHub 仓库 Settings → Secrets and variables → Actions 更新 SSB_COOKIE（密码与 Cookie 绝不写进代码或前端）。</span>' : '');
 }
@@ -1799,9 +1807,10 @@ function openDetail(pid, key, nameHint) {
       (pj.src === "随申办" ? "" : ' · <span class="badge">' + esc(pj.src || "") + "</span>") + '</div>' +
     '<div class="item-actions" style="margin-top:8px">' +
       (tel ? '<a class="btn primary" href="tel:' + esc(telDigits(tel)) + '">打电话 ' + esc(tel) + '</a>' : "") +
-      '<a class="btn" href="' + esc(srcUrl) + '" target="_blank" rel="noopener">随申办查看/申请</a>' +
+      '<a class="btn primary" href="' + esc(ssbOpenUrl(srcUrl)) + '" target="_blank" rel="noopener">随申办查看/申请</a>' +
       (mapUrl ? '<a class="btn" href="' + esc(mapUrl) + '" target="_blank" rel="noopener">高德导航</a>' : "") +
     '</div>' +
+    '<div class="note" style="margin-top:4px">随申办详情需本人登录（Cookie 不跨浏览器共享，未登录直接开旧链接会显示空白页）。点上方按钮进官方入口，用「随申办」App 扫码或账号密码登录后会自动跳回该项目。</div>' +
     '<h3>关键信息</h3>' +
     '<div class="kv">' +
       '<span>地址</span><span>' + esc(pj.projectLocation || "未标注") + '</span>' +
@@ -2220,7 +2229,7 @@ function bindEvents() {
     if (act === "detail") { openDetail(t.getAttribute("data-pid"), t.getAttribute("data-key"), t.getAttribute("data-name")); return; }
     if (act === "pd-detail") { const p = t.getAttribute("data-pid"); if (p && state.pdMap[String(p)]) openPdDetail(p); return; }
     if (act === "notice-link") {
-      const u = t.getAttribute("data-url") || SSB_NOTICE_LIST_URL;
+      const u = ssbOpenUrl(t.getAttribute("data-url") || SSB_NOTICE_LIST_URL);
       window.open(u, "_blank", "noopener");
       return;
     }

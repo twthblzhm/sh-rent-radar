@@ -2,29 +2,35 @@ name: rent-radar-monitor
 
 on:
   schedule:
-    # 每小时第 7 分钟触发（UTC；北京时间每小时 :07）。GitHub 免费 runner 可能排队 1–10 分钟。
-    - cron: "7 * * * *"
+    # 每小时第 23 分钟触发（UTC；北京时间每小时 :23）。频率仍为每小时一次；错开 :00/:07 拥堵分钟。
+    # GitHub 免费 runner 可能排队数分钟。
+    - cron: "23 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - ".github/workflows/**"
-      - "scripts/**"
+      - "housing-radar-web/*.py"
+      - "housing-radar-web/*.js"
+      - "housing-radar-web/*.html"
+      - "housing-radar-web/*.css"
+      - "housing-radar-web/data/build_baseline.json"
       - "README.md"
 
 permissions:
   contents: write
+  actions: write
   pages: write
   id-token: write
 
 concurrency:
   group: rent-radar
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: "1"
@@ -55,101 +61,143 @@ jobs:
         working-directory: housing-radar-web
         run: |
           set -o pipefail
-          python -u lease_collector.py --once --smart --comments-fast --photos --workers 4 2>&1 | tee /tmp/collect.log
+          python -u lease_collector.py --once --smart --comments-fast --photos --workers 4 --skip-db-rows 2>&1 | tee /tmp/collect.log
 
       - name: Write CI status
         if: always()
         run: |
           python - <<'PY'
-          import json, os
+          import datetime, json, os
+
+          def load_json(p):
+              try:
+                  return json.load(open(p, encoding='utf-8'))
+              except Exception:
+                  return {}
+
           log = ''
           if os.path.exists('/tmp/collect.log'):
               log = open('/tmp/collect.log', encoding='utf-8', errors='ignore').read()
-          st = {
-              'ok': os.environ.get('COLLECT_OK') == '1',
-              'ran_at': os.environ.get('RUN_AT', ''),
-              'run_id': os.environ.get('GITHUB_RUN_ID', ''),
-              'tail': log[-7000:],
-          }
+          lr = load_json('housing-radar-web/data/last_run.json')
+          old = load_json('housing-radar-web/data/ci_status.json')
+          outcome = os.environ.get('COLLECT_OUTCOME', '')
+          now_s = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+          ok = outcome == 'success'
+          st = dict(old) if isinstance(old, dict) else {}
+          if ok:
+              st.update({
+                  'ok': True, 'status': 'ok', 'ran_at': now_s,
+                  'run_id': os.environ.get('GITHUB_RUN_ID', ''),
+                  'snap_at': lr.get('snap_at', ''), 'ssb_status': lr.get('ssb_status', ''),
+                  'refreshed_count': lr.get('refreshed_count'), 'from_cache': lr.get('from_cache'),
+                  'summary': {k: lr.get(k) for k in ('snap_at', 'refreshed_count', 'from_cache', 'stale_fallback', 'ssb_status', 'ssb_status_label', 'pd_online')},
+                  'tail': log[-7000:],
+              })
+              st.pop('guard_message', None)
+          else:
+              guard_msg = st.get('guard_message') or lr.get('guard_message') or ''
+              lines = [x for x in log.splitlines() if x.strip()]
+              st.update({
+                  'ok': False,
+                  'status': st.get('status') or lr.get('status') or 'failed',
+                  'guard_message': guard_msg,
+                  'error': guard_msg or (lines[-1][:300] if lines else ('collect outcome: ' + outcome)),
+                  'ran_at': now_s, 'run_id': os.environ.get('GITHUB_RUN_ID', ''),
+                  'tail': log[-7000:],
+              })
           os.makedirs('housing-radar-web/data', exist_ok=True)
+          os.makedirs('status', exist_ok=True)
           json.dump(st, open('housing-radar-web/data/ci_status.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-          print(st['ok'], st['tail'][-600:])
+          print('ci status:', st.get('status'), st.get('ok'), st.get('guard_message', '')[:200])
           PY
         env:
-          COLLECT_OK: ${{ steps.collect.outcome == 'success' && '1' || '0' }}
-          RUN_AT: ${{ github.run_started_at }}
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
 
-      - name: Persist photos and status back to main
-        if: always()
+      - name: Build single-file site (merge.py)
+        if: success()
+        working-directory: housing-radar-web
+        run: |
+          set -e
+          python merge.py
+
+      - name: Persist photos and status back to main (success only)
+        if: success()
         run: |
           set -e
           mkdir -p status
-          cp housing-radar-web/data/ci_status.json status/ci_status.json 2>/dev/null || true
+          cp housing-radar-web/data/ci_status.json status/ci_status.json
           cp housing-radar-web/data/last_run.json status/last_run.json 2>/dev/null || true
           cp housing-radar-web/data/last_full.json status/last_full.json 2>/dev/null || true
           git config user.name "rent-radar-bot"
           git config user.email "rent-radar-bot@users.noreply.github.com"
-          git add -A -- housing-radar-web/data/photos housing-radar-web/data/ssb_notices_cache.json housing-radar-web/data/comments.json status
+          git add -A -- housing-radar-web/data/photos housing-radar-web/data/ssb_notices_cache.json housing-radar-web/data/comments.json housing-radar-web/index.html status
           if ! git diff --cached --quiet; then
-            git commit -m "auto: photos/status [skip ci]"
-            git push origin HEAD:main || true
+            git commit -m "auto: hourly data/index [skip ci]"
           fi
+          git pull --rebase origin main
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then break; fi
+            echo "push retry $i..."
+            git pull --rebase origin main
+            if [ "$i" = "3" ]; then exit 1; fi
+          done
+
+      - name: Persist failure status only (no partial data/photos)
+        if: failure()
+        run: |
+          set -e
+          mkdir -p status
+          cp housing-radar-web/data/ci_status.json status/ci_status.json
+          git config user.name "rent-radar-bot"
+          git config user.email "rent-radar-bot@users.noreply.github.com"
+          git add -- status/ci_status.json
+          if git diff --cached --quiet; then
+            echo "status unchanged"
+            exit 0
+          fi
+          git commit -m "auto: ci failure status [skip ci]"
+          git pull --rebase origin main
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then break; fi
+            git pull --rebase origin main
+            if [ "$i" = "3" ]; then exit 1; fi
+          done
 
       - name: Assemble publish dir
+        if: success()
         run: |
           set -e
           mkdir -p publish/data
-          for f in latest_snapshot.json delta_prev.json extras.json photo_index.json last_run.json ci_status.json; do
+          for f in latest_snapshot.json web_pack.json project_texts.json delta_prev.json extras.json photo_index.json build_baseline.json last_run.json ci_status.json; do
             if [ -f "housing-radar-web/data/$f" ]; then cp "housing-radar-web/data/$f" "publish/data/$f"; fi
           done
+          # 兼容保留：未改动的旧站仍从 Pages 读取 data/photos/<fileId>.jpg 与 latest_snapshot.json
           if [ -d housing-radar-web/data/photos ]; then cp -r housing-radar-web/data/photos publish/data/photos; fi
           if [ -f housing-radar-web/index.html ]; then cp housing-radar-web/index.html publish/index.html; fi
           touch publish/.nojekyll
+          ls -lh publish/data/*.json
           du -sh publish publish/data
 
       - name: Setup Pages
+        if: success()
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
       - name: Upload Pages artifact
+        if: success()
         uses: actions/upload-pages-artifact@v3
         with:
           path: publish
           retention-days: 1
 
       - name: Deploy to GitHub Pages
+        if: success()
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Prune old snapshots (keep last 3)
-        if: always()
-        run: |
-          python - <<'PY'
-          import os, sqlite3
-          p = 'archive/radar.db'
-          if not os.path.exists(p) or os.path.getsize(p) == 0:
-              print('no db to prune'); raise SystemExit(0)
-          con = sqlite3.connect(p)
-          try:
-              snaps = [r[0] for r in con.execute("SELECT DISTINCT snap_at FROM snapshots ORDER BY snap_at")]
-          except sqlite3.OperationalError:
-              print('db not initialized yet'); raise SystemExit(0)
-          keep = set(snaps[-3:])
-          if len(snaps) > 3:
-              drop = [s for s in snaps if s not in keep]
-              for t in ('snapshots', 'project_snapshots', 'changes', 'dt_file_snapshots'):
-                  try:
-                      con.executemany("DELETE FROM %s WHERE snap_at=?" % t, [(s,) for s in drop])
-                  except sqlite3.OperationalError:
-                      pass
-              con.commit()
-              con.execute("VACUUM")
-          print('snaps kept:', sorted(keep), '| dropped:', len(snaps) - len(keep))
-          PY
-
       - name: Ensure cache paths exist
-        if: always()
+        if: success()
         run: |
           mkdir -p archive/lease housing-radar-web/data
           [ -f archive/radar.db ] || touch archive/radar.db
@@ -157,7 +205,8 @@ jobs:
           [ -f housing-radar-web/data/comments.json ] || echo '{}' > housing-radar-web/data/comments.json
 
       - name: Save state cache
-        if: always()
+        if: success()
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
@@ -166,3 +215,15 @@ jobs:
             housing-radar-web/data/last_full.json
             housing-radar-web/data/comments.json
           key: state-${{ github.run_id }}
+
+      - name: Cleanup old state caches (keep newest 2)
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" --jq '[.actions_caches[] | select(.key | startswith("state-"))] | sort_by(.created_at) | reverse | .[2:][].id' 2>/dev/null || true)
+          for id in $ids; do
+            echo "deleting old cache $id"
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" >/dev/null 2>&1 || true
+          done

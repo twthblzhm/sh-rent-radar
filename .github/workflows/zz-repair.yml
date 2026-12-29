@@ -1,0 +1,34 @@
+name: zz-byte-repair-once
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/zz-repair.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zz-byte-repair-once
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run byte-exact repair and self-cleanup
+        run: |
+          set -e
+          python3 tools/repair_once.py .
+          python3 -m py_compile housing-radar-web/lease_collector.py housing-radar-web/ssb_collector.py
+          node --check housing-radar-web/app.js
+          git config user.name "rent-radar-bot"
+          git config user.email "rent-radar-bot@users.noreply.github.com"
+          git rm -q tools/repair_once.py .github/workflows/zz-repair.yml
+          git add housing-radar-web/lease_collector.py housing-radar-web/app.js
+          git commit -m "fix: byte-exact repair lease_collector.py and app.js [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

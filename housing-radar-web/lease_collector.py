@@ -318,6 +318,21 @@ def fetch_comments(api, keys, only_keys=None):
     return out
 
 
+def clean_cookie(raw):
+    """把多行 / 带 'cookie:' 前缀的粘贴内容规范成单行 Cookie 头，避免 Invalid header value。"""
+    parts = []
+    for line in (raw or "").replace("\r", "").split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        if line.lower().startswith("cookie:"):
+            line = line.split(":", 1)[1].strip()
+        line = line.rstrip(";").strip()
+        if line:
+            parts.append(line)
+    return "; ".join(parts)
+
+
 def ssb_post(url, fields, cookie, referer):
     import ssb_collector as ssb
     return ssb.post_form(url, fields, cookie, referer)
@@ -325,6 +340,7 @@ def ssb_post(url, fields, cookie, referer):
 
 def fetch_ssb_notices(cookie):
     """随申办原生供应预告（计划供应日期等），需 SSB_COOKIE。"""
+    cookie = clean_cookie(cookie)
     param = {"pageNo": 1, "pageSize": 200, "param": {"noticeId": ""}}
     body = ssb_post(SSB_HOST + "/smzy/shspacelife/bzf/getNotice",
                     {"params": json.dumps(param, ensure_ascii=False)},
@@ -334,7 +350,7 @@ def fetch_ssb_notices(cookie):
 
 def fetch_ssb_list(cookie):
     import ssb_collector as ssb
-    return ssb.fetch_list(cookie)
+    return ssb.fetch_list(clean_cookie(cookie))
 
 
 def norm_ssb_notice(n, projects):
@@ -1075,7 +1091,7 @@ def main():
         print("    首页：随申办 %d + 明珠在线 %d；趋势 %d 天；并集 %d（本地缓存 %d）" % (
             len(home["ssb"]), len(home["pd"]), len(home["trend"]), len(universe), len(cached_pids)))
         # 随申办原生接口（Cookie）：供应预告 + 官方项目清单，补上 lease 首页尚未收录的新上架项目
-        cookie = os.environ.get("SSB_COOKIE", "").strip()
+        cookie = clean_cookie(os.environ.get("SSB_COOKIE", ""))
         if cookie:
             try:
                 native_rows = fetch_ssb_list(cookie)

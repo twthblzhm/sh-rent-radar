@@ -1,0 +1,23 @@
+name: net-probe
+on:
+  push:
+    paths:
+      - ".github/workflows/net-probe.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: connectivity tests
+        run: |
+          for u in "https://lease.tfworks.cn/" "https://sh-rent-radar.app.workbuddy.host/" "https://sh-rent-radar.app.workbuddy.host/data/photo_index.json" "https://zwdt.sh.gov.cn/" "https://twthblzhm.github.io/sh-rent-radar/"; do
+            echo "== $u"
+            curl -s -o /dev/null -m 20 -A "Mozilla/5.0" -w "http=%{http_code} dns=%{time_namelookup}s conn=%{time_connect}s tls=%{time_appconnect}s ttfb=%{time_starttransfer}s total=%{time_total}s size=%{size_download}\n" "$u" || echo "curl failed rc=$?"
+          done
+          echo "== sharecode flow"
+          curl -s -m 20 -c /tmp/jar -A "Mozilla/5.0" -o /dev/null -w "share http=%{http_code} total=%{time_total}s\n" "https://sh-rent-radar.app.workbuddy.host/?sharecode=54I7FOAJ6P"
+          curl -s -m 20 -b /tmp/jar -A "Mozilla/5.0" -o /dev/null -w "index http=%{http_code} size=%{size_download}\n" "https://sh-rent-radar.app.workbuddy.host/index.html"
+          curl -s -m 20 -b /tmp/jar -A "Mozilla/5.0" -o /dev/null -w "photo_index http=%{http_code} size=%{size_download} total=%{time_total}s\n" "https://sh-rent-radar.app.workbuddy.host/data/photo_index.json"

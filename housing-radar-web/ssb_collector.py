@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -38,13 +39,15 @@ REFERER_LIST = HOST + "/smzy/sh_zf_onething_mobile/rent-house/assurance-find"
 REFERER_DETAIL = HOST + "/smzy/sh_zf_onething_mobile/rent-house/assurance-info"
 
 _last = [0.0]
+_pace_lock = threading.Lock()
 
 
 def pace():
-    wait = _last[0] + 0.36 - time.time()
-    if wait > 0:
-        time.sleep(wait)
-    _last[0] = time.time()
+    with _pace_lock:
+        wait = _last[0] + 0.36 - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _last[0] = time.time()
 
 
 def get_cookie():
@@ -74,28 +77,34 @@ def post_form(url, fields, cookie, referer):
         j = json.loads(resp.read().decode("utf-8"))
     if "data" not in j:
         m = str(j.get("message") or j.get("url") or j)
+        code_s = str(j.get("code") or "")
+        url_s = str(j.get("url") or "")
         if "查询次数" in m or "上限" in m:
             raise RuntimeError("随申办查询次数上限：" + m)
-        raise RuntimeError("随申办会话失效或鉴权失败：" + m + "（请本机重新抓取 Cookie）")
+        if (any(w in (m + url_s).lower() for w in ("登录", "登陆", "会话", "token", "鉴权", "auth", "login", "未授权"))
+                or code_s in ("401", "403", "-1")):
+            raise RuntimeError("随申办会话失效或鉴权失败：" + m + "（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE）")
+        raise RuntimeError("随申办接口返回异常：" + m[:120])
     inner = j["data"]
     return json.loads(inner) if isinstance(inner, str) else inner
 
 
-def fetch_list(cookie):
+def fetch_list(cookie, page_size=500):
     param = {"districtId": "", "doorType": "", "rentHigh": "", "rentLow": "",
              "searchWord": "", "street": [], "supplyWay": "", "ringRdId": "",
              "orderBy": "", "isAsc": True}
     out = []
     page = 1
-    size = 500
+    size = max(50, min(1000, int(page_size or 500)))
     while True:
         body = post_form(LIST_API, {"params": json.dumps(
             {"pageNo": page, "pageSize": size, "param": param}, ensure_ascii=False)},
             cookie, REFERER_LIST)
         d = body.get("data") or {}
         res = d.get("results") or []
+        total = int(d.get("totalCount") or 0)
         out.extend(res)
-        if page * size >= int(d.get("totalCount") or 0) or not res:
+        if not res or len(res) < size or (total and page * size >= total):
             break
         page += 1
     return out
@@ -185,6 +194,7 @@ def main():
     ap.add_argument("--once", action="store_true", help="抓一轮并导出 JSON")
     ap.add_argument("--photos", action="store_true", help="同时下载户型图到 data/photos/")
     ap.add_argument("--max-detail", type=int, default=40, help="单轮最多拉多少个项目详情（默认40，控制风控）")
+    ap.add_argument("--page-size", type=int, default=500, help="列表分页大小（50-1000，默认500）")
     args = ap.parse_args()
     if not args.once:
         ap.print_help()
@@ -193,14 +203,17 @@ def main():
     cookie = get_cookie()
     cache = load_cache()
     print("[1/4] 抓取随申办项目列表…")
-    rows = fetch_list(cookie)
+    rows = fetch_list(cookie, page_size=args.page_size)
     print("    项目/户型条目：%d" % len(rows))
+    if not rows:
+        sys.exit("随申办列表为空（Cookie 可能失效或被风控），中止导出，退出码 1。")
     print("[2/4] 抓取供应预告…")
     notices = fetch_notice(cookie)
     print("    预告：%d" % len(notices))
 
     # 只对本轮需要的项目拉详情：一档/二档区或有在线套数，按指纹变化才重拉
     focus = []
+    seen_focus = set()
     for r in rows:
         dist = str(r.get("districtName") or r.get("district") or "")
         online = r.get("onlineFlatNum") or r.get("online") or 0
@@ -212,7 +225,8 @@ def main():
         if (dist in ("杨浦区", "虹口区", "黄浦区", "静安区", "普陀区", "宝山区", "长宁区", "徐汇区", "浦东新区")
                 or int(online or 0) > 0 or hit_rent):
             pid = str(r.get("projectId") or "")
-            if pid and pid not in [x[0] for x in focus]:
+            if pid and pid not in seen_focus:
+                seen_focus.add(pid)
                 sig = "%s|%s|%s|%s|%s" % (r.get("onlineFlatNum"), r.get("totalFlatNum"),
                                        r.get("rentLow"), r.get("rentHigh"), r.get("houseTypeName"))
                 focus.append((pid, sig))

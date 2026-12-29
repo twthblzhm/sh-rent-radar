@@ -1,6 +1,8 @@
 archive/
 __pycache__/
 *.pyc
+housing-radar-web/_app_syntax_check.js
+housing-radar-web/app.new.js
 housing-radar-web/data/ci_status.json
 housing-radar-web/data/last_run.json
 housing-radar-web/data/last_full.json
@@ -8,6 +10,8 @@ housing-radar-web/data/delta_prev.json
 housing-radar-web/data/extras.json
 housing-radar-web/data/photo_index.json
 housing-radar-web/data/latest_snapshot.json
+housing-radar-web/data/web_pack.json
+housing-radar-web/data/project_texts.json
 housing-radar-web/data/home_parsed.json
 housing-radar-web/data/db_rows_*.json
 housing-radar-web/data/comments.json

@@ -9,6 +9,7 @@ on:
 permissions:
   contents: write
   actions: write
+  checks: write
 
 concurrency:
   group: zz-deploy-sb
@@ -45,33 +46,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          git config user.name "rent-radar-bot"
-          git config user.email "rent-radar-bot@users.noreply.github.com"
-          git config core.autocrlf false
-          git fetch origin main
-          git reset --hard origin/main
-          for rel in housing-radar-web/app.js housing-radar-web/template.html housing-radar-web/config.js housing-radar-web/supabase_schema.sql .github/workflows/monitor.yml README.md; do
-            cp "/tmp/payload/$rel" "$rel"
-          done
-          git add -- housing-radar-web/app.js housing-radar-web/template.html housing-radar-web/config.js housing-radar-web/supabase_schema.sql .github/workflows/monitor.yml README.md
-          if ! git diff --cached --quiet; then
-            git commit -m "feat: replace WorkBuddy with native Supabase Auth + RLS user cloud sync [skip ci]"
-          fi
-          for i in 1 2 3; do
-            if git push origin HEAD:main; then break; fi
-            git pull --rebase origin main
-            [ "$i" = "3" ] && exit 1
-          done
-          ok=0
-          for i in 1 2 3; do
-            if gh workflow run monitor.yml --ref main; then ok=1; break; fi
-            sleep 10
-          done
-          [ "$ok" = "1" ]
-          git fetch origin main
-          git reset --hard origin/main
-          git rm -q .github/workflows/zz-deploy-sb.yml
-          git commit -m "chore: remove one-shot deploy workflow [skip ci]"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          run_all() {
+            set -e
+            git config user.name "rent-radar-bot"
+            git config user.email "rent-radar-bot@users.noreply.github.com"
+            git config core.autocrlf false
+            git fetch origin main
+            git reset --hard origin/main
+            for rel in housing-radar-web/app.js housing-radar-web/template.html housing-radar-web/config.js housing-radar-web/supabase_schema.sql .github/workflows/monitor.yml README.md; do
+              cp "/tmp/payload/$rel" "$rel"
+            done
+            git add -- housing-radar-web/app.js housing-radar-web/template.html housing-radar-web/config.js housing-radar-web/supabase_schema.sql .github/workflows/monitor.yml README.md
+            if ! git diff --cached --quiet; then
+              git commit -m "feat: replace WorkBuddy with native Supabase Auth + RLS user cloud sync [skip ci]"
+            fi
+            for i in 1 2 3; do
+              if git push origin HEAD:main; then break; fi
+              git pull --rebase origin main
+              [ "$i" = "3" ] && exit 1
+            done
+            gh workflow run monitor.yml --ref main
+            git fetch origin main
+            git reset --hard origin/main
+            git rm -q .github/workflows/zz-deploy-sb.yml
+            git commit -m "chore: remove one-shot deploy workflow [skip ci]"
+            git push origin HEAD:main || (git pull --rebase origin main && git push origin HEAD:main)
+          }
+          run_all > /tmp/step4.log 2>&1
+          rc=$?
+          python3 - <<'PY' || true
+          import json, os, urllib.request
+          body = open('/tmp/step4.log', encoding='utf-8', errors='replace').read()[-50000:]
+          data = json.dumps({"name": "zz-diag-result", "head_sha": os.environ["GITHUB_SHA"], "status": "completed", "conclusion": "success" if int("$rc") == 0 else "failure", "output": {"title": "rc=" + "$rc", "summary": "```\n" + body + "\n```"}}).encode()
+          req = urllib.request.Request("https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"] + "/check-runs", data=data, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json", "User-Agent": "zz-diag", "Content-Type": "application/json"})
+          r = urllib.request.urlopen(req, timeout=20)
+          print("posted check run", r.status)
+          PY
+          cat /tmp/step4.log
+          exit $rc

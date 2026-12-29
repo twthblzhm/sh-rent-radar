@@ -24,15 +24,13 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 30
     env:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: "1"
       LEASE_EMAIL: ${{ secrets.LEASE_EMAIL }}
       LEASE_PW: ${{ secrets.LEASE_PW }}
       SSB_COOKIE: ${{ secrets.SSB_COOKIE }}
-      SHARE_BASE: https://sh-rent-radar.app.workbuddy.host
-      SHARE_CODE: 54I7FOAJ6P
     steps:
       - uses: actions/checkout@v4
 
@@ -51,9 +49,6 @@ jobs:
           key: state-${{ github.run_id }}
           restore-keys: |
             state-
-
-      - name: Bootstrap code and photos
-        run: python scripts/ci_bootstrap.py
 
       - name: Collect
         id: collect
@@ -82,9 +77,9 @@ jobs:
           PY
         env:
           COLLECT_OK: ${{ steps.collect.outcome == 'success' && '1' || '0' }}
-          RUN_AT: ${{ github.event.repository.updated_at }}
+          RUN_AT: ${{ github.run_started_at }}
 
-      - name: Persist code, photos and status back to main
+      - name: Persist photos and status back to main
         if: always()
         run: |
           set -e
@@ -94,9 +89,9 @@ jobs:
           cp housing-radar-web/data/last_full.json status/last_full.json 2>/dev/null || true
           git config user.name "rent-radar-bot"
           git config user.email "rent-radar-bot@users.noreply.github.com"
-          git add -A -- housing-radar-web/lease_collector.py housing-radar-web/ssb_collector.py housing-radar-web/data/photos status
+          git add -A -- housing-radar-web/data/photos status
           if ! git diff --cached --quiet; then
-            git commit -m "auto: code/photos/status [skip ci]"
+            git commit -m "auto: photos/status [skip ci]"
             git push origin HEAD:main || true
           fi
 
@@ -108,7 +103,6 @@ jobs:
             if [ -f "housing-radar-web/data/$f" ]; then cp "housing-radar-web/data/$f" "publish/data/$f"; fi
           done
           if [ -d housing-radar-web/data/photos ]; then cp -r housing-radar-web/data/photos publish/data/photos; fi
-          # 同步发布整站镜像：GitHub Pages 可独立打开（同源读数据）
           if [ -f housing-radar-web/index.html ]; then cp housing-radar-web/index.html publish/index.html; fi
           touch publish/.nojekyll
           du -sh publish publish/data

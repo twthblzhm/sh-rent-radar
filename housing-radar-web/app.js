@@ -197,6 +197,41 @@ function parseLngLat(s) {
   const m = /^\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*$/.exec(String(s || ""));
   return m ? { lng: Number(m[1]), lat: Number(m[2]) } : null;
 }
+/* 无高德 Key 或尚未算路时的工作地坐标兜底：让「直线距离粗排」真正生效（江上印用精确坐标，其余区级用近似中心） */
+const WORKPLACE_GEO_HINTS = [
+  { re: /江上印|内江路/, loc: "121.547301,31.280253", approx: false },
+  { re: /杨浦区/, loc: "121.5258,31.2595", approx: true },
+  { re: /虹口区/, loc: "121.4918,31.2601", approx: true },
+  { re: /黄浦区/, loc: "121.4844,31.2317", approx: true },
+  { re: /静安区/, loc: "121.4482,31.2279", approx: true },
+  { re: /普陀区/, loc: "121.3954,31.2497", approx: true },
+  { re: /长宁区/, loc: "121.4245,31.2207", approx: true },
+  { re: /徐汇区/, loc: "121.4368,31.1885", approx: true },
+  { re: /浦东新区/, loc: "121.5440,31.2214", approx: true },
+  { re: /宝山区/, loc: "121.4890,31.4045", approx: true },
+  { re: /闵行区/, loc: "121.3816,31.1122", approx: true },
+  { re: /嘉定区/, loc: "121.2655,31.3752", approx: true },
+  { re: /松江区/, loc: "121.2277,31.0322", approx: true },
+  { re: /青浦区/, loc: "121.1241,31.1500", approx: true },
+  { re: /奉贤区/, loc: "121.4738,30.9184", approx: true },
+  { re: /金山区/, loc: "121.3418,30.7418", approx: true },
+  { re: /崇明区/, loc: "121.3974,31.6232", approx: true }
+];
+function resolveDestInfo(settings, workplace) {
+  const cache = (settings && settings.commute_cache) || {};
+  if (cache.dest && cache.dest.loc) {
+    const p = parseLngLat(cache.dest.loc);
+    if (p) return { dest: p, approx: false };
+  }
+  const ws = String(workplace || "");
+  for (const h of WORKPLACE_GEO_HINTS) {
+    if (h.re.test(ws)) {
+      const p = parseLngLat(h.loc);
+      if (p) return { dest: p, approx: h.approx };
+    }
+  }
+  return { dest: null, approx: true };
+}
 
 /* ---------- 本机存储与通用小工具 ---------- */
 const LS_ANON_PROFILES = "bzf_anon_profiles_v2";
@@ -810,7 +845,8 @@ function evaluateAll() {
   const cache = (state.settings && state.settings.commute_cache) || {};
   const driveByName = cache.drive || {};
   const driveByPid = cache.drive2 || {};
-  const dest = state.amapDest;
+  const di = resolveDestInfo(state.settings, p.workplace);
+  const dest = di.dest || state.amapDest;
   const curYear = new Date().getFullYear();
   const baseRent = Number(p.current_rent || 0);
   const nowMs = Date.now();
@@ -894,7 +930,7 @@ function evaluateAll() {
       else { tier = "推定较远"; tierRank = 3.5; }
     }
     const commuteOk = tierRank < 2;
-    const commuteFar = tierRank >= 2;
+    const commuteFar = tierRank >= 2 && tierRank < 9; // 「待算」(tierRank=9) 不算通勤较远，归入蹲守
 
     const coreOk = targetOk && !excluded && areaState === "ok" && rentState === "ok" && ageState !== "fail" && (ageState === "ok" || trust);
     const watchReasons = [];
@@ -932,7 +968,7 @@ function evaluateAll() {
       photo: planIds.length ? photoSrc(planIds[0]) : (imageIds.length ? photoSrc(imageIds[0]) : (d.photo_url || null)), liveAt: d.live_at || d.detail_fetched_at || pj.live_at || "",
       tel: pj.projectTel || pj.districtTel || "", sourceUrl: row.source_url || pj.sourceUrl || "",
       lon: lon, lat: lat, metro: (pj.metro && pj.metro.join("、")) || pj.metro_line || "", station: pj.station || "",
-      straightKm: straightKm, driveMin: driveMin, driveKm: driveKm, tier: tier, tierRank: tierRank, tierEstimated: tierEstimated,
+      straightKm: straightKm, destApprox: di.approx, driveMin: driveMin, driveKm: driveKm, tier: tier, tierRank: tierRank, tierEstimated: tierEstimated,
       builtYear: builtYear, age: age, builtSource: by ? { url: by.source_url, date: by.source_date } : null,
       targetOk: targetOk, excluded: excluded, coreOk: coreOk,
       areaState: areaState, rentState: rentState, ageState: ageState, availState: availState,
@@ -1192,7 +1228,7 @@ function renderRec() {
   const drive2n = Object.keys(cache.drive2 || {}).length;
   const notice = [];
   if (!s.amap_web_key) {
-    notice.push('未配置高德 Key：当前按 <b>直线距离</b> 粗排（≤7km 推定一档 / ≤15km 推定二档），不是驾车分钟；去「设置」填 Key 后可算驾车。');
+    notice.push('未配置高德 Key：当前按 <b>直线距离</b> 粗排（≤7km 推定一档 / ≤15km 推定二档，按工作地定位或近似中心坐标计算，非驾车分钟）；去「设置」填 Key 后可算驾车。');
   } else if (s.commute_stale) {
     notice.push('通勤缓存待更新（上次算路 ' + esc(s.commute_date || "未算") + '），当前部分为直线距离估算；可点下方按钮重算。');
   } else {

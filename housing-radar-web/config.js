@@ -1,6 +1,5 @@
-// WorkBuddy 云服务公开配置（仅含可公开值，不含任何密钥）
+// Supabase 云服务公开配置（仅含可公开值：项目 URL 与 publishable/anon key，数据安全由数据库 RLS 保证；不含任何私密密钥）
 const publicConfig = {
-  endpoint: "https://sh-rent-radar.app.workbuddy.host",
-  oauthRelayBaseUrl: "https://www.workbuddy.cn/v2/as/genie-baas/oauth",
-  publishableKey: "wbpk_Kb779P2llZ6yM3gdN3d6li_rD0n0154Ggh26Tg2z5H4FED1mYKd9fNe"
+  supabaseUrl: "https://dgbhfawjnkttbfpqvdfl.supabase.co",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRnYmhmYXdqbmt0dGJmcHF2ZGZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1MjEwOTcsImV4cCI6MjExNDA5NzA5N30.c1jTu40DLrjWBjS0YAl9tUYsVRr-9MMh8YgGe9sfPto"
 };

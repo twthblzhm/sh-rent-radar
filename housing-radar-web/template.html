@@ -14,30 +14,32 @@
   <div class="login-dialog card">
     <button id="btnCloseLogin" class="modal-close" type="button" aria-label="关闭登录">×</button>
     <h2>登录 / 注册云账号</h2>
-    <p class="note">不登录也能浏览全部公开房源。登录后你的<strong>选房偏好、高德 Key、通勤缓存、房龄核实</strong>会保存在你自己的云账号下，按账号隔离并支持换设备同步。</p>
+    <p class="note">不登录也能浏览全部公开房源。登录后你的<strong>选房偏好、高德 Key、通勤缓存、房龄核实</strong>会保存在 Supabase 云数据库你自己的账号下，按用户行级安全（RLS）隔离并支持换设备同步。</p>
     <div class="row" style="margin:10px 0">
-      <button id="tabPhone" class="primary" type="button">手机号登录</button>
-      <button id="tabEmail" type="button">邮箱登录</button>
+      <button id="tabPwd" class="primary" type="button">邮箱密码（推荐）</button>
+      <button id="tabEmail" type="button">邮箱验证码</button>
     </div>
-    <div id="phoneForm">
-      <label>11 位手机号</label>
-      <input id="phoneInput" inputmode="numeric" placeholder="请输入 11 位手机号">
-      <div id="phoneErr" class="err"></div>
-      <div class="row" style="margin-top:8px"><button id="sendPhone" type="button">获取验证码</button></div>
-      <label>验证码</label>
-      <input id="phoneCode" inputmode="numeric" placeholder="收到的验证码">
+    <div id="pwdForm">
+      <label>邮箱</label>
+      <input id="pwdEmail" type="email" placeholder="name@example.com" autocomplete="email">
+      <label style="margin-top:6px">密码（至少 6 位）</label>
+      <input id="pwdPass" type="password" placeholder="已有账号填密码登录；新用户点下方注册" autocomplete="current-password">
+      <div class="row" style="margin-top:10px">
+        <button id="btnPwdLogin" class="primary" style="flex:1" type="button">登录</button>
+        <button id="btnPwdSignup" style="flex:1" type="button">注册新账号</button>
+      </div>
     </div>
     <div id="emailForm" class="hidden">
       <label>邮箱</label>
       <input id="emailInput" type="email" placeholder="name@example.com">
-      <div id="emailErr" class="err"></div>
       <div class="row" style="margin-top:8px"><button id="sendEmail" type="button">获取验证码</button></div>
       <label>验证码</label>
-      <input id="emailCode" inputmode="numeric" placeholder="收到的验证码">
+      <input id="emailCode" inputmode="numeric" placeholder="邮箱收到的 6 位验证码">
+      <button id="submitOtp" class="primary" style="width:100%;margin-top:10px" type="button">用验证码登录 / 注册</button>
+      <p class="note" style="font-size:12px;margin-top:6px">提示：免费默认发件额度较低，若收不到验证码或提示限流，直接用左侧「邮箱密码」登录/注册更稳定。</p>
     </div>
     <div id="loginErr" class="err" style="margin-top:8px"></div>
-    <button id="submitOtp" class="primary" style="width:100%;margin-top:10px" type="button">登录 / 注册</button>
-    <p class="note" style="margin-top:10px;font-size:12px">首次用手机号或邮箱完成验证码验证即自动注册新账号；再次验证为登录。点右上角 × 或弹窗外区域可随时关闭，继续免登录浏览。</p>
+    <p class="note" style="margin-top:10px;font-size:12px">不同账号的偏好与 Key 在数据库层隔离。点右上角 × 或弹窗外区域可随时关闭，继续免登录浏览。</p>
   </div>
 </div>
 

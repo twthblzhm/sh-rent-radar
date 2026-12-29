@@ -1,59 +1,17 @@
-/* 换房作战台 v3.1（2026-12-29 改造）
- * P0.1 方案 A：打开网页默认免登录公开浏览全部房源（公开 JSON 包驱动，绝不请求私有云表）。
- * 可选「登录/注册」（WorkBuddy OTP，登录即注册）：登录后按用户隔离读写云库 profiles/settings/build_years；
+/* 换房作战台 v3.2（2026-12-29 Supabase 多用户改造）
+ * 方案 A：打开网页默认免登录公开浏览全部房源（只读 Pages 公开 JSON，绝不请求私有云表）。
+ * 可选「登录/注册」（Supabase Auth：邮箱+密码 或 邮箱验证码）：登录后按用户隔离读写 Supabase profiles/settings/build_years。
+ * 前端用原生 fetch 直连 Supabase /auth/v1 与 /rest/v1，不加载任何第三方云 SDK、不依赖 WorkBuddy。
  * 未登录时档案/偏好/高德 Key/通勤缓存/房龄核实只存当前浏览器 localStorage，并支持导出/导入 JSON 备份。
- * 首屏只拉精简核心包 data/web_pack.json（缺失时回退 latest_snapshot.json 本地解析，不查云库 listings）；
- * 项目长文本（介绍/配租规则/准入）独立 data/project_texts.json 后台非阻塞补齐；云 SDK 动态按需加载并固定版本。
  */
-const CLOUD_SDK_URL = "https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@0.1.4-dev.7a7e653.202612091055/lib/index.global.js";
-let cloud = null;
-let cloudSdkPromise = null;
+const SB_SESSION_LS_KEY = "bzf_sb_session_v1";
 const SSB_PROJECT_URL = function (pid) {
   return "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=" + encodeURIComponent(pid) + "&supplyWay=2&isQingnian=0";
 };
 const SSB_NOTICE_LIST_URL = "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-find";
 
-function createCloudOnce() {
-  if (cloud) return cloud;
-  if (typeof window === "undefined" || !window.WorkBuddyCloud) throw new Error("云同步组件尚未就绪");
-  cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
-    endpoint: publicConfig.endpoint,
-    oauthRelayBaseUrl: publicConfig.oauthRelayBaseUrl,
-    publishableKey: publicConfig.publishableKey
-  });
-  return cloud;
-}
-function ensureCloudSdk() {
-  if (cloud) return Promise.resolve(cloud);
-  if (cloudSdkPromise) return cloudSdkPromise;
-  cloudSdkPromise = new Promise(function (resolve, reject) {
-    let done = false;
-    const timer = setTimeout(function () {
-      if (done) return; done = true;
-      cloudSdkPromise = null;
-      reject(new Error("云同步组件加载超时（jsDelivr 网络不通），公开房源浏览不受影响"));
-    }, 20000);
-    function ok() {
-      if (done) return; done = true; clearTimeout(timer);
-      try { resolve(createCloudOnce()); }
-      catch (e) { cloudSdkPromise = null; reject(e); }
-    }
-    if (typeof window !== "undefined" && window.WorkBuddyCloud) { ok(); return; }
-    const s = document.createElement("script");
-    s.src = CLOUD_SDK_URL; s.async = true; s.charset = "utf-8";
-    s.onload = function () { ok(); };
-    s.onerror = function () {
-      if (done) return; done = true; clearTimeout(timer);
-      cloudSdkPromise = null;
-      reject(new Error("云同步组件加载失败（网络异常），请稍后重试；不登录仍可正常浏览房源"));
-    };
-    document.head.appendChild(s);
-  });
-  return cloudSdkPromise;
-}
-
 const AMAP_HOST = "https://restapi.amap.com";
-/* 数据源：GitHub Pages（每小时由 Actions 刷新）。在 Pages 上同源直读；在 WorkBuddy 站点上跨域读 Pages，失败再退回同目录旧数据。 */
+/* 数据源：GitHub Pages（每小时由 Actions 刷新）。在 Pages 上同源直读；非 Pages 域名调试时跨域读 Pages。 */
 const DATA_BASE = /\.github\.io$/i.test(location.hostname) ? "" : "https://twthblzhm.github.io/sh-rent-radar/";
 const PHOTO_BASE = DATA_BASE + "data/photos/";
 function photoSrc(fid) { return fid ? PHOTO_BASE + fid + ".jpg" : ""; }
@@ -124,7 +82,7 @@ const state = {
   rawDt: [],
   deltaData: { prev_dt: {}, day_base_dt: {}, removed_list: [], day_removed_list: [] },
   chgCompareMode: "prev",
-  loginMode: "phone",
+  loginMode: "pwd",
   textsLoaded: false,
   textsLoading: null,
   legacyFullProjects: false,
@@ -293,7 +251,7 @@ function saveAnonSettings() {
   lsSet(LS_ANON_SETTINGS, { amap_web_key: s.amap_web_key || "", commute_cache: s.commute_cache || {}, commute_date: s.commute_date || "", commute_stale: !!s.commute_stale });
 }
 function saveAnonYears() { lsSet(LS_ANON_YEARS, state.customBuildYears || []); }
-function isCloudMode() { return !!(state.mode === "cloud" && state.session && cloud); }
+function isCloudMode() { return !!(state.mode === "cloud" && state.session && state.session.access_token); }
 function syncAmapDest() {
   const cache = (state.settings && state.settings.commute_cache) || {};
   state.amapDest = cache.dest && cache.dest.loc ? parseLngLat(cache.dest.loc) : null;
@@ -315,14 +273,128 @@ function fetchTimeTag(liveAt) {
   return '<i title="该户型明细上次实际拉取时间（缓存复用，非本轮新拉）">拉取于 ' + esc(short) + '</i>';
 }
 
+/* ---------- Supabase Auth 与 REST 纯 fetch 客户端（不加载任何外部 SDK） ---------- */
+function sbCfg() {
+  const c = (typeof publicConfig !== "undefined" && publicConfig) || {};
+  const url = String(c.supabaseUrl || "").replace(/\/+$/, "");
+  const key = String(c.supabaseAnonKey || "");
+  if (!url || !key || url.indexOf("__") === 0 || key.indexOf("__") === 0) return null;
+  return { url: url, key: key };
+}
+function isSupabaseConfigured() { return !!sbCfg(); }
+
+async function sbFetch(path, opts) {
+  opts = opts || {};
+  const cfg = sbCfg();
+  if (!cfg) throw new Error("云同步尚未配置（缺少 supabaseUrl / supabaseAnonKey）");
+  const headers = { apikey: cfg.key };
+  if (opts.token) headers.Authorization = "Bearer " + opts.token;
+  if (opts.body !== undefined && opts.body !== null) headers["Content-Type"] = "application/json";
+  if (opts.headers) Object.assign(headers, opts.headers);
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, opts.timeoutMs || 15000) : null;
+  let resp;
+  try {
+    resp = await fetch(cfg.url + path, {
+      method: opts.method || "GET",
+      headers: headers,
+      body: opts.body !== undefined && opts.body !== null ? JSON.stringify(opts.body) : undefined,
+      signal: ctrl ? ctrl.signal : undefined
+    });
+  } catch (e) {
+    throw new Error("连接云服务失败（请检查本机代理是否放行 *.supabase.co）：" + (e && e.name === "AbortError" ? "请求超时" : (e && e.message ? e.message : "网络错误")));
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  let j = null;
+  if (typeof resp.text === "function") {
+    const txt = await resp.text();
+    try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
+  } else if (typeof resp.json === "function") {
+    try { j = await resp.json(); } catch (e) { j = null; }
+  }
+  if (!resp.ok) {
+    let m = (j && (j.msg || j.message || j.error_description || (typeof j.error === "string" ? j.error : null))) || ("HTTP " + resp.status);
+    m = String(m);
+    if (/Invalid login credentials/i.test(m)) m = "邮箱或密码错误（首次使用请点「注册新账号」）";
+    else if (/User already registered|already been registered/i.test(m)) m = "该邮箱已注册，请直接点「登录」";
+    else if (/Password should be/i.test(m)) m = "密码太短，至少需要 6 位";
+    else if (/Email not confirmed/i.test(m)) m = "该邮箱尚未确认（请检查邮箱确认链接或联系管理员开启免确认）";
+    else if (/rate limit|Too many requests|email rate/i.test(m)) m = "操作或邮件发送太频繁（免费默认邮件限额较低），请稍后再试或直接用「邮箱密码」登录/注册";
+    else if (/relation .* does not exist|Could not find the table/i.test(m)) m = "云端数据表尚未初始化（请联系管理员执行建表脚本）";
+    else if (resp.status === 401) m = "登录态无效或已过期，请重新登录（" + m + "）";
+    else if (resp.status === 403) m = "没有权限执行该操作（受数据库行级安全策略保护）：" + m;
+    const err = new Error(m);
+    err.status = resp.status;
+    throw err;
+  }
+  return j;
+}
+
+function normalizeSbSession(raw) {
+  if (!raw) return null;
+  const obj = (raw.session && raw.session.access_token) ? raw.session : raw;
+  if (!obj.access_token) return null;
+  const exp = obj.expires_at
+    ? Number(obj.expires_at)
+    : (obj.expires_in ? Math.floor(Date.now() / 1000) + Number(obj.expires_in) : Math.floor(Date.now() / 1000) + 3600);
+  return { access_token: String(obj.access_token), refresh_token: String(obj.refresh_token || ""), expires_at: exp, user: obj.user || {} };
+}
+function saveSbSession(s) {
+  try { localStorage.setItem(SB_SESSION_LS_KEY, JSON.stringify(s)); } catch (e) {}
+}
+function clearSbSession() {
+  try { localStorage.removeItem(SB_SESSION_LS_KEY); } catch (e) {}
+}
+async function refreshSbSession() {
+  const s = state.session || lsGet(SB_SESSION_LS_KEY, null);
+  if (!s || !s.refresh_token) throw new Error("登录态已过期，请重新登录");
+  const raw = await sbFetch("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: { refresh_token: s.refresh_token } });
+  const ns = normalizeSbSession(raw);
+  if (!ns) throw new Error("刷新登录态失败，请重新登录");
+  state.session = ns; saveSbSession(ns);
+  return ns.access_token;
+}
+async function ensureFreshToken() {
+  if (!state.session || !state.session.access_token) throw new Error("请先登录云账号");
+  if (state.session.expires_at && Number(state.session.expires_at) * 1000 < Date.now() + 30000 && state.session.refresh_token) {
+    return refreshSbSession();
+  }
+  return state.session.access_token;
+}
+async function sbRest(path, method, body, extraHeaders, _retried) {
+  const tok = await ensureFreshToken();
+  try {
+    return await sbFetch(path, { method: method || "GET", body: body, token: tok, headers: extraHeaders });
+  } catch (e) {
+    if (!_retried && e && e.status === 401 && state.session && state.session.refresh_token) {
+      try {
+        await refreshSbSession();
+        return await sbRest(path, method, body, extraHeaders, true);
+      } catch (e2) { /* fall through */ }
+    }
+    throw e;
+  }
+}
+async function sbInsert(table, payload) {
+  const body = Object.assign({ owner_id: state.userId }, payload);
+  return await sbRest("/rest/v1/" + table, "POST", body, { Prefer: "return=representation" });
+}
+async function sbUpdate(table, id, patch) {
+  return await sbRest("/rest/v1/" + table + "?id=eq." + encodeURIComponent(id), "PATCH", patch, { Prefer: "return=representation" });
+}
+async function sbDelete(table, id) {
+  return await sbRest("/rest/v1/" + table + "?id=eq." + encodeURIComponent(id), "DELETE");
+}
+
 /* ---------- 认证（弹层可选登录/注册，非强制墙） ---------- */
 function showLogin() { $("loginView").classList.remove("hidden"); }
 function showApp() { $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden"); }
 function closeLoginModal() { $("loginView").classList.add("hidden"); }
 function setLoginMode(mode) {
-  $("phoneForm").classList.toggle("hidden", mode !== "phone");
+  $("pwdForm").classList.toggle("hidden", mode !== "pwd");
   $("emailForm").classList.toggle("hidden", mode !== "email");
-  $("tabPhone").className = mode === "phone" ? "primary" : "";
+  $("tabPwd").className = mode === "pwd" ? "primary" : "";
   $("tabEmail").className = mode === "email" ? "primary" : "";
   $("loginErr").textContent = "";
   state.loginMode = mode;
@@ -330,7 +402,7 @@ function setLoginMode(mode) {
 function renderAuthUI() {
   const lb = $("btnLogin"), lo = $("btnLogout"), badge = $("userBadge");
   if (!lb || !lo || !badge) return;
-  if (state.mode === "cloud" && state.session) {
+  if (state.mode === "cloud" && state.session && state.session.access_token) {
     lb.classList.add("hidden"); lo.classList.remove("hidden");
     badge.textContent = "☁ 已登录 · " + (state.userLabel || "云账号");
     badge.style.color = "var(--ok)";
@@ -340,57 +412,86 @@ function renderAuthUI() {
     badge.style.color = "";
   }
 }
-async function sendOtpCode() {
+function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim()); }
+
+async function doPasswordAuth(kind) {
+  $("loginErr").className = "err";
   $("loginErr").textContent = "";
-  const btn = state.loginMode !== "email" ? $("sendPhone") : $("sendEmail");
+  const email = ($("pwdEmail").value || "").trim();
+  const password = $("pwdPass").value || "";
+  if (!validEmail(email)) { $("loginErr").textContent = "请输入有效邮箱地址"; return; }
+  if (password.length < 6) { $("loginErr").textContent = "密码至少 6 位"; return; }
+  const btn = kind === "signup" ? $("btnPwdSignup") : $("btnPwdLogin");
   btn.disabled = true;
+  const oldTxt = btn.textContent;
+  btn.textContent = kind === "signup" ? "注册中…" : "登录中…";
   try {
-    await ensureCloudSdk();
-    if (state.loginMode !== "email") {
-      const phone = $("phoneInput").value.trim();
-      if (!/^1\d{10}$/.test(phone)) { $("phoneErr").textContent = "请输入正确的 11 位手机号"; return; }
-      $("phoneErr").textContent = "";
-      const res = await cloud.auth.sendOtp({ phone: phone });
-      if (res.error) { $("loginErr").textContent = res.error.message; return; }
-      state.pendingOtp = { phone: phone, verificationId: res.data.verificationId, isExistingUser: res.data.isExistingUser };
-      $("sendPhone").textContent = "已发送，可重发";
+    let raw;
+    if (kind === "signup") {
+      raw = await sbFetch("/auth/v1/signup", { method: "POST", body: { email: email, password: password } });
     } else {
-      const email = $("emailInput").value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("emailErr").textContent = "请输入有效邮箱"; return; }
-      $("emailErr").textContent = "";
-      const res = await cloud.auth.sendOtp({ email: email });
-      if (res.error) { $("loginErr").textContent = res.error.message; return; }
-      state.pendingOtp = { email: email, verificationId: res.data.verificationId, isExistingUser: res.data.isExistingUser };
-      $("sendEmail").textContent = "已发送，可重发";
+      raw = await sbFetch("/auth/v1/token?grant_type=password", { method: "POST", body: { email: email, password: password } });
+    }
+    if (kind === "signup" && raw && raw.user && Array.isArray(raw.user.identities) && raw.user.identities.length === 0) {
+      throw new Error("该邮箱已注册过，请直接点「登录」（或核对密码后重试）。");
+    }
+    const session = normalizeSbSession(raw);
+    if (!session) throw new Error("注册请求成功但未返回登录令牌（若邮箱需确认，请先查收邮件确认后再登录）。");
+    state.session = session; saveSbSession(session);
+    await enterCloudSession(session);
+    if (isCloudMode()) {
+      showApp();
+      msg("已登录云账号「" + (state.userLabel || "") + "」，偏好与 Key 将按当前账号保存与同步。", false);
     }
   } catch (e) {
-    $("loginErr").textContent = e.message || String(e);
+    $("loginErr").textContent = (e && e.message) ? e.message : String(e);
+  } finally {
+    btn.disabled = false; btn.textContent = oldTxt;
+  }
+}
+
+async function sendOtpCode() {
+  $("loginErr").className = "err";
+  $("loginErr").textContent = "";
+  const email = $("emailInput").value.trim();
+  if (!validEmail(email)) { $("loginErr").textContent = "请输入有效邮箱地址"; return; }
+  const btn = $("sendEmail");
+  btn.disabled = true;
+  try {
+    await sbFetch("/auth/v1/otp", { method: "POST", body: { email: email, create_user: true } });
+    state.pendingOtp = { email: email };
+    btn.textContent = "已发送，可重发";
+    $("loginErr").className = "okmsg";
+    $("loginErr").textContent = "验证码已发送至 " + email + "。若收不到或提示限流，请改用「邮箱密码」登录/注册。";
+  } catch (e) {
+    $("loginErr").className = "err";
+    $("loginErr").textContent = (e && e.message) ? e.message : String(e);
   } finally {
     btn.disabled = false;
   }
 }
 async function submitOtp() {
+  $("loginErr").className = "err";
   $("loginErr").textContent = "";
   const p = state.pendingOtp;
-  if (!p) { $("loginErr").textContent = "请先获取验证码"; return; }
-  const token = (state.loginMode === "email" ? $("emailCode").value : $("phoneCode").value).trim();
-  if (!token) { $("loginErr").textContent = "请输入验证码"; return; }
+  if (!p || !p.email) { $("loginErr").textContent = "请先点击「获取验证码」"; return; }
+  const code = ($("emailCode").value || "").trim();
+  if (!code) { $("loginErr").textContent = "请输入邮件中的验证码"; return; }
   $("submitOtp").disabled = true;
   try {
-    await ensureCloudSdk();
-    const payload = { verificationId: p.verificationId, isExistingUser: p.isExistingUser, token: token };
-    if (p.phone) payload.phone = p.phone; else payload.email = p.email;
-    const res = await cloud.auth.verifyOtp(payload);
-    if (res.error) { $("loginErr").textContent = res.error.message; return; }
-    const session = res.data.session || (await cloud.auth.getSession()).data;
-    if (!session) { $("loginErr").textContent = "登录态获取失败，请重试"; return; }
+    const raw = await sbFetch("/auth/v1/verify", { method: "POST", body: { email: p.email, token: code, type: "email" } });
+    const session = normalizeSbSession(raw);
+    if (!session) throw new Error("验证码校验返回异常，请重试");
+    state.session = session; saveSbSession(session);
     state.pendingOtp = null;
-    $("phoneCode").value = ""; $("emailCode").value = "";
+    $("emailCode").value = "";
     await enterCloudSession(session);
-    showApp();
-    msg("已登录云账号「" + (state.userLabel || "") + "」，偏好与 Key 按当前账号加载/保存。", false);
+    if (isCloudMode()) {
+      showApp();
+      msg("已登录云账号「" + (state.userLabel || "") + "」，偏好与 Key 将按当前账号加载/保存。", false);
+    }
   } catch (e) {
-    $("loginErr").textContent = e.message || String(e);
+    $("loginErr").textContent = (e && e.message) ? e.message : String(e);
   } finally {
     $("submitOtp").disabled = false;
   }
@@ -543,15 +644,12 @@ function reopenDetailPreserveScroll() {
   mask.scrollTop = mt; panel.scrollTop = pt;
 }
 
-/* ---------- 云账号多用户档案/设置/房龄读写（仅登录态访问） ---------- */
+/* ---------- 云账号多用户档案/设置/房龄读写（仅登录态访问，全部携带用户 JWT + RLS） ---------- */
 async function fetchCloudRows(table, orderCol, asc) {
   if (!isCloudMode()) return [];
-  const q = orderCol
-    ? cloud.database.from(table).select("*").order(orderCol, { ascending: !!asc })
-    : cloud.database.from(table).select("*");
-  const res = await q;
-  if (res.error) throw new Error(res.error.message);
-  return res.data || [];
+  const q = "/rest/v1/" + table + "?select=*" + (orderCol ? "&order=" + encodeURIComponent(orderCol) + "." + (asc ? "asc" : "desc") : "");
+  const rows = await sbRest(q, "GET");
+  return Array.isArray(rows) ? rows : [];
 }
 
 async function loadCloudBuildYears() {
@@ -573,22 +671,19 @@ async function loadCloudTablesIntoState() {
       family: baseP.family || { adults: 2, children: 1 },
       preferences: deepMerge(DEFAULT_PREFERENCES, baseP.preferences || {})
     };
-    const res = await cloud.database.from("profiles").insert(payload).select();
-    if (res.error) throw new Error("创建云档案失败：" + res.error.message);
-    profs = (res.data || []).map(normalizeProfileRow);
+    const created = await sbInsert("profiles", payload);
+    profs = (Array.isArray(created) ? created : []).map(normalizeProfileRow);
     if (!profs.length) profs = (await fetchCloudRows("profiles", "created_at", true)).map(normalizeProfileRow);
   }
-  state.profiles = profs;
+  state.profiles = profs.filter(Boolean);
   state.profile = state.profiles.find(function (p) { return p.is_active; }) || state.profiles[0];
 
-  const seRes = await cloud.database.from("settings").select("*").maybeSingle();
-  if (seRes.error) throw new Error("读取云设置失败：" + seRes.error.message);
-  if (seRes.data) {
-    state.settings = normalizeSettingsRow(seRes.data);
+  const seRows = await sbRest("/rest/v1/settings?select=*&limit=1", "GET");
+  if (Array.isArray(seRows) && seRows.length) {
+    state.settings = normalizeSettingsRow(seRows[0]);
   } else {
-    // 新用户首行 settings 由数据库默认 owner_id + RLS 归属当前账号（与旧版 insert 形式一致）
-    const ins = await cloud.database.from("settings").insert({ amap_web_key: "" }).select();
-    if (!ins.error && ins.data && ins.data[0]) state.settings = normalizeSettingsRow(ins.data[0]);
+    const ins = await sbInsert("settings", { amap_web_key: "", commute_cache: defaultLocalSettings().commute_cache });
+    if (Array.isArray(ins) && ins[0]) state.settings = normalizeSettingsRow(ins[0]);
     else state.settings = defaultLocalSettings();
   }
   await loadCloudBuildYears();
@@ -596,19 +691,21 @@ async function loadCloudTablesIntoState() {
 }
 
 async function enterCloudSession(session) {
-  state.session = session;
-  const u = session.user || {};
+  state.session = normalizeSbSession(session) || session;
+  if (state.session && state.session.access_token) saveSbSession(state.session);
+  const u = (state.session && state.session.user) || {};
   state.userId = String(u.id || "");
-  state.userLabel = String(u.name || "云用户").slice(0, 24);
+  state.userLabel = String(u.email || u.phone || "云用户").split("@")[0].slice(0, 24);
   state.mode = "cloud";
   try {
     await loadCloudTablesIntoState();
   } catch (e) {
     // 云端表读取失败不能假装已存云端：退回本机模式并明确提示
+    clearSbSession();
     state.mode = "local"; state.session = null; state.userId = "";
     loadAnonLocalState(); rebuildBuildYears();
     renderAuthUI(); evaluateAll(); computeChanges(); renderAll();
-    msg("云账号数据读取失败，已退回本机模式（你的修改不会误写他人账号）：" + e.message, true);
+    msg("云账号数据读取失败，已退回本机模式（本次未写入云端）：" + e.message, true);
     return;
   }
   evaluateAll(); computeChanges(); renderAll(); renderAuthUI();
@@ -618,26 +715,20 @@ async function enterCloudSession(session) {
 
 async function restoreOptionalCloudSession() {
   try {
-    await ensureCloudSdk();
-    const url = new URL(location.href);
-    if (url.searchParams.has("code") || url.searchParams.has("error")) {
-      const provider = url.searchParams.get("provider");
-      const handler = provider === "workbuddy" ? cloud.auth.handleWorkBuddyCallback
-        : provider === "wechat" ? cloud.auth.handleWechatWebCallback : null;
-      if (handler) {
-        const cr = await handler.call(cloud.auth);
-        if (!cr.error) {
-          ["code", "state", "provider"].forEach(function (k) { url.searchParams.delete(k); });
-          try { history.replaceState(null, "", url.pathname + url.search + url.hash); } catch (e) {}
-        }
-      }
+    const saved = lsGet(SB_SESSION_LS_KEY, null);
+    if (!saved || !saved.access_token || !isSupabaseConfigured()) { renderAuthUI(); return; }
+    let sess = normalizeSbSession(saved);
+    if (!sess) { clearSbSession(); renderAuthUI(); return; }
+    state.session = sess;
+    if (sess.expires_at && Number(sess.expires_at) * 1000 < Date.now() + 30000 && sess.refresh_token) {
+      await refreshSbSession();
+      sess = state.session;
     }
-    const r = await cloud.auth.getSession();
-    if (!r.error && r.data && r.data.accessToken && r.data.user && !r.data.user.isAnonymous) {
-      await enterCloudSession(r.data);
-    }
+    await enterCloudSession(sess);
+    if (isCloudMode()) msg("已恢复云账号「" + state.userLabel + "」登录状态。", false);
   } catch (e) {
-    // 匿名访客无会话或 SDK 网络异常时完全静默，不影响公开浏览
+    clearSbSession();
+    if (isCloudMode()) loadAnonLocalState();
     renderAuthUI();
   }
 }
@@ -647,17 +738,19 @@ async function saveSettingsPatch(patch) {
   if (!state.settings) state.settings = defaultLocalSettings();
   Object.assign(state.settings, patch);
   if (isCloudMode()) {
-    let res = null;
-    if (state.settings.id) {
-      res = await cloud.database.from("settings").update(patch).eq("id", state.settings.id).select();
-      if (!res.error && res.data && res.data[0]) { state.settings = normalizeSettingsRow(res.data[0]); return null; }
+    try {
+      if (state.settings.id) {
+        const rows = await sbUpdate("settings", state.settings.id, patch);
+        if (Array.isArray(rows) && rows[0]) state.settings = normalizeSettingsRow(rows[0]);
+        return null;
+      }
+      const insPayload = Object.assign({ amap_web_key: state.settings.amap_web_key || "" }, patch);
+      const ins = await sbInsert("settings", insPayload);
+      if (Array.isArray(ins) && ins[0]) state.settings = normalizeSettingsRow(ins[0]);
+      return null;
+    } catch (e) {
+      return new Error("云端设置保存失败：" + (e && e.message ? e.message : e) + "（本次修改暂留在当前页面）");
     }
-    // id 缺失（首行曾创建失败）时尝试补建行
-    const insPayload = Object.assign({ amap_web_key: state.settings.amap_web_key || "" }, patch);
-    const ins = await cloud.database.from("settings").insert(insPayload).select();
-    if (ins.error) return new Error("云端设置保存失败：" + ins.error.message + "（本次修改暂留在当前页面）");
-    if (ins.data && ins.data[0]) state.settings = normalizeSettingsRow(ins.data[0]);
-    return null;
   }
   saveAnonSettings();
   return null;
@@ -803,12 +896,9 @@ async function saveBuildYear(name, pid, year, url, date) {
   if (pk) payload.project_key = pk;
   if (isCloudMode()) {
     try {
-      const res = await cloud.database.from("build_years").upsert(payload, { onConflict: "owner_id,project_name" });
-      if (res.error) return res.error;
-      if (old && old._own && old.project_name !== name && old.id) {
-        const del = await cloud.database.from("build_years").delete().eq("id", old.id);
-        if (del.error) return del.error;
-      }
+      const upPayload = Object.assign({}, payload, { owner_id: state.userId, project_key: payload.project_key || "", updated_at: new Date().toISOString() });
+      await sbRest("/rest/v1/build_years?on_conflict=owner_id,project_name", "POST", upPayload, { Prefer: "return=representation,resolution=merge-duplicates" });
+      if (old && old._own && old.project_name !== name && old.id) await sbDelete("build_years", old.id);
       return null;
     } catch (e) { return e; }
   }
@@ -1559,7 +1649,7 @@ function renderSettings() {
   const ssbCnt = meta.ssb_projects != null ? meta.ssb_projects : Math.max(0, Object.keys(state.projects).length - pdCount);
   const statusText = ex.ssb_status_label || meta.ssb_status_label || clientSsbLabel(ex.ssb_status);
   const storeDesc = isCloudMode()
-    ? '<b>云账号模式</b>：档案与偏好存云库 profiles、Key 与通勤缓存存 settings、房龄存 build_years，均由数据库 RLS 按登录用户隔离。'
+    ? '<b>云账号模式（Supabase）</b>：档案与偏好存 profiles、Key 与通勤缓存存 settings、房龄存 build_years，均由数据库 RLS 行级安全策略按登录用户隔离。'
     : '<b>本机模式（未登录）</b>：档案/偏好/Key/房龄仅存当前浏览器 localStorage，不调用云库；换设备可用下方「导出/导入备份」，或登录云账号多设备同步。';
   $("dataSourceNote").innerHTML =
     storeDesc + '<br>当前数据：<b>' + esc(state.snapCur) + '</b>（随申办项目 <b>' + ssbCnt + '</b> / 明珠在线 ' + pdCount + ' / 户型 ' + (meta.door_types || state.evaluated.length) +
@@ -1789,21 +1879,29 @@ function syncSearchInputsToPref() {
 }
 
 function bindEvents() {
-  $("tabPhone").onclick = function () { setLoginMode("phone"); };
+  $("tabPwd").onclick = function () { setLoginMode("pwd"); };
   $("tabEmail").onclick = function () { setLoginMode("email"); };
-  $("phoneInput").oninput = function () { $("phoneErr").textContent = ""; };
-  $("emailInput").oninput = function () { $("emailErr").textContent = ""; };
-  $("sendPhone").onclick = sendOtpCode;
+  $("pwdEmail").oninput = function () { $("loginErr").textContent = ""; };
+  $("pwdPass").oninput = function () { $("loginErr").textContent = ""; };
+  $("pwdPass").onkeydown = function (ev) { if (ev && ev.key === "Enter") doPasswordAuth("login"); };
+  $("emailInput").oninput = function () { $("loginErr").textContent = ""; };
+  $("btnPwdLogin").onclick = function () { doPasswordAuth("login"); };
+  $("btnPwdSignup").onclick = function () { doPasswordAuth("signup"); };
   $("sendEmail").onclick = sendOtpCode;
   $("submitOtp").onclick = submitOtp;
   $("btnLogin").onclick = function () { $("loginErr").textContent = ""; showLogin(); };
   $("btnCloseLogin").onclick = function () { closeLoginModal(); };
   $("btnLogout").onclick = async function () {
-    try { if (cloud && cloud.auth) await cloud.auth.signOut(); } catch (e) { /* ignore */ }
-    state.session = null; state.mode = "local"; state.userId = "";
+    try {
+      if (state.session && state.session.access_token) {
+        await sbFetch("/auth/v1/logout", { method: "POST", token: state.session.access_token, timeoutMs: 6000 });
+      }
+    } catch (e) { /* 网络失败也清理本地会话 */ }
+    clearSbSession();
+    state.session = null; state.mode = "local"; state.userId = ""; state.userLabel = "";
     loadAnonLocalState(); rebuildBuildYears(); syncAmapDest();
     evaluateAll(); computeChanges(); renderAll(); renderAuthUI();
-    msg("已退出云账号，已切回本机模式（本机数据存于当前浏览器，不会带出其他账号的云数据）。", false);
+    msg("已退出云账号并清除本机保存的登录令牌，已切回本机模式（本机数据独立保存，不会带出云端账号隐私）。", false);
   };
   $("btnReload").onclick = async function () {
     const btn = this;
@@ -1851,14 +1949,12 @@ function bindEvents() {
       try {
         for (const x of state.profiles) {
           if (x.is_active && String(x.id) !== rawId) {
-            const r0 = await cloud.database.from("profiles").update({ is_active: false }).eq("id", x.id);
-            if (r0.error) throw new Error(r0.error.message);
+            await sbUpdate("profiles", x.id, { is_active: false });
           }
         }
-        const res = await cloud.database.from("profiles").update({ is_active: true }).eq("id", target.id).select();
-        if (res.error) throw new Error(res.error.message);
+        const rows = await sbUpdate("profiles", target.id, { is_active: true });
         state.profiles.forEach(function (p) { p.is_active = String(p.id) === rawId; });
-        if (res.data && res.data[0]) Object.assign(target, normalizeProfileRow(res.data[0]));
+        if (Array.isArray(rows) && rows[0]) Object.assign(target, normalizeProfileRow(rows[0]));
       } catch (e) {
         msg("切换失败：" + e.message, true); return;
       }
@@ -1883,13 +1979,11 @@ function bindEvents() {
       try {
         for (const x of state.profiles) {
           if (x.is_active) {
-            const r0 = await cloud.database.from("profiles").update({ is_active: false }).eq("id", x.id);
-            if (r0.error) throw new Error(r0.error.message);
+            await sbUpdate("profiles", x.id, { is_active: false });
           }
         }
-        const res = await cloud.database.from("profiles").insert(payload).select();
-        if (res.error) throw new Error(res.error.message);
-        const created = (res.data && res.data[0]) || null;
+        const rows = await sbInsert("profiles", payload);
+        const created = (Array.isArray(rows) && rows[0]) || null;
         state.profiles.forEach(function (p) { p.is_active = false; });
         if (created) {
           const np = normalizeProfileRow(created);
@@ -1949,9 +2043,8 @@ function bindEvents() {
     let saved = null, saveErr = null;
     try {
       if (isCloudMode()) {
-        const res = await cloud.database.from("profiles").update(patch).eq("id", state.profile.id).select();
-        if (res.error) saveErr = res.error;
-        else saved = (res.data && res.data[0]) || Object.assign({}, state.profile, patch);
+        const rows = await sbUpdate("profiles", state.profile.id, patch);
+        saved = (Array.isArray(rows) && rows[0]) || Object.assign({}, state.profile, patch);
       } else {
         saved = Object.assign({}, state.profile, patch);
       }
@@ -2074,8 +2167,7 @@ function bindEvents() {
           preferences: deepMerge(DEFAULT_PREFERENCES, chosen.preferences || {}),
           updated_at: new Date().toISOString()
         };
-        const r = await cloud.database.from("profiles").update(patch).eq("id", state.profile.id).select();
-        if (r.error) throw new Error(r.error.message);
+        await sbUpdate("profiles", state.profile.id, patch);
         const k = (obj.settings && obj.settings.amap_web_key != null) ? String(obj.settings.amap_web_key) : null;
         if (k !== null) { const se = await saveSettingsPatch({ amap_web_key: k }); if (se) throw se; }
         const bys = Array.isArray(obj.build_years) ? obj.build_years.slice(0, 100) : [];
@@ -2141,8 +2233,8 @@ function bindEvents() {
       if (!rec) return;
       if (!confirm("确定删除「" + rec.project_name + "」的这条个人房龄核实记录（" + rec.built_year + " 年）吗？")) return;
       if (isCloudMode()) {
-        const res = await cloud.database.from("build_years").delete().eq("id", rec.id);
-        if (res.error) { msg("删除失败：" + res.error.message, true); return; }
+        try { await sbDelete("build_years", rec.id); }
+        catch (err) { msg("删除失败：" + (err && err.message ? err.message : err), true); return; }
       } else {
         state.customBuildYears = state.customBuildYears.filter(function (b) { return String(b.id) !== idStr; });
         saveAnonYears();
@@ -2195,7 +2287,7 @@ async function reloadYears() {
 }
 
 async function initApp() {
-  setLoginMode("phone");
+  setLoginMode("pwd");
   loadAnonLocalState();
   rebuildBuildYears();
   renderAuthUI();

@@ -168,10 +168,10 @@ jobs:
         run: |
           set -e
           mkdir -p publish/data
-          for f in latest_snapshot.json web_pack.json project_texts.json delta_prev.json extras.json photo_index.json build_baseline.json last_run.json ci_status.json; do
+          for f in web_pack.json project_texts.json delta_prev.json extras.json photo_index.json build_baseline.json last_run.json ci_status.json; do
             if [ -f "housing-radar-web/data/$f" ]; then cp "housing-radar-web/data/$f" "publish/data/$f"; fi
           done
-          # 兼容保留：未改动的旧站仍从 Pages 读取 data/photos/<fileId>.jpg 与 latest_snapshot.json
+          # 新前端卡片头像直接由 Pages 自身 data/photos/<fileId>.jpg 提供，必须继续部署；旧站专用 9MB latest_snapshot.json 不再发布
           if [ -d housing-radar-web/data/photos ]; then cp -r housing-radar-web/data/photos publish/data/photos; fi
           if [ -f housing-radar-web/index.html ]; then cp housing-radar-web/index.html publish/index.html; fi
           touch publish/.nojekyll

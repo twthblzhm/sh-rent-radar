@@ -33,6 +33,8 @@ jobs:
           root.mkdir(parents=True, exist_ok=True)
           manifest = json.loads(urllib.request.urlopen(base + "/manifest.json", timeout=30).read().decode("utf-8"))
           for f in manifest["files"]:
+              if f["path"].startswith(".github/workflows/"):
+                  continue
               raw = urllib.request.urlopen(base + "/" + f["blob"], timeout=60).read()
               assert len(raw) == f["size"], ("size mismatch", f["path"])
               assert hashlib.sha256(raw).hexdigest() == f["sha256"], ("sha mismatch", f["path"])
@@ -42,57 +44,36 @@ jobs:
               print("verified", f["path"], len(raw))
           PY
 
-      - name: Align main, copy verified files, push, dispatch monitor, self-delete
+      - name: Align main, copy verified non-workflow files, push, dispatch monitor
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
-          import json, os, subprocess, urllib.request
-          log = []
+          import os, subprocess
           def run(cmd, allow_fail=False):
               p = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-              log.append("$ " + cmd + "\n" + p.stdout + "\n[rc=%d]\n" % p.returncode)
+              print("$ " + cmd + "\n" + p.stdout + "\n[rc=%d]\n" % p.returncode)
               if p.returncode != 0 and not allow_fail:
                   raise RuntimeError("cmd failed: " + cmd)
-              return p.returncode, p.stdout
-          rc = 0
-          try:
-              run("git config user.name rent-radar-bot")
-              run("git config user.email rent-radar-bot@users.noreply.github.com")
-              run("git config core.autocrlf false")
-              run("git fetch origin main")
-              run("git reset --hard origin/main")
-              for rel in ["housing-radar-web/app.js", "housing-radar-web/template.html", "housing-radar-web/config.js", "housing-radar-web/supabase_schema.sql", ".github/workflows/monitor.yml", "README.md"]:
-                  run('cp "/tmp/payload/%s" "%s"' % (rel, rel))
-              run("git add -- housing-radar-web/app.js housing-radar-web/template.html housing-radar-web/config.js housing-radar-web/supabase_schema.sql .github/workflows/monitor.yml README.md")
-              rc_diff, _ = run("git diff --cached --quiet", allow_fail=True)
-              if rc_diff != 0:
-                  run('git commit -m "feat: replace WorkBuddy with native Supabase Auth + RLS user cloud sync [skip ci]"')
-              for i in range(3):
-                  code, _ = run("git push origin HEAD:main", allow_fail=True)
-                  if code == 0:
-                      break
-                  run("git pull --rebase origin main", allow_fail=True)
-                  if i == 2:
-                      raise RuntimeError("git push failed after retries")
-              run("gh workflow run monitor.yml --ref main")
-              run("git fetch origin main")
-              run("git reset --hard origin/main")
-              run("git rm -q .github/workflows/zz-deploy-sb.yml")
-              run('git commit -m "chore: remove one-shot deploy workflow [skip ci]"')
-              code, _ = run("git push origin HEAD:main", allow_fail=True)
-              if code != 0:
-                  run("git pull --rebase origin main")
-                  run("git push origin HEAD:main")
-          except Exception as e:
-              rc = 1
-              log.append("ERROR: " + str(e))
-          body = "\n".join(log)[-55000:]
-          open("/tmp/step4.log", "w").write(body)
-          data = json.dumps({"name": "zz-diag-result", "head_sha": os.environ["GITHUB_SHA"], "status": "completed", "conclusion": "success" if rc == 0 else "failure", "output": {"title": "rc=%d" % rc, "summary": "```\n" + body + "\n```"}}).encode()
-          req = urllib.request.Request("https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"] + "/check-runs", data=data, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json", "User-Agent": "zz-diag", "Content-Type": "application/json"})
-          r = urllib.request.urlopen(req, timeout=20)
-          print("posted check run", r.status)
-          print(body)
-          raise SystemExit(rc)
+              return p.returncode
+          run("git config user.name rent-radar-bot")
+          run("git config user.email rent-radar-bot@users.noreply.github.com")
+          run("git config core.autocrlf false")
+          run("git fetch origin main")
+          run("git reset --hard origin/main")
+          rels = ["housing-radar-web/app.js", "housing-radar-web/template.html", "housing-radar-web/config.js", "housing-radar-web/supabase_schema.sql", "README.md"]
+          for rel in rels:
+              run('cp "/tmp/payload/%s" "%s"' % (rel, rel))
+          run("git add -- " + " ".join(rels))
+          rc_diff = run("git diff --cached --quiet", allow_fail=True)
+          if rc_diff != 0:
+              run('git commit -m "feat: replace WorkBuddy with native Supabase Auth + RLS user cloud sync [skip ci]"')
+          for i in range(3):
+              code = run("git push origin HEAD:main", allow_fail=True)
+              if code == 0:
+                  break
+              run("git pull --rebase origin main", allow_fail=True)
+              if i == 2:
+                  raise RuntimeError("git push failed after retries")
+          run("gh workflow run monitor.yml --ref main")
           PY

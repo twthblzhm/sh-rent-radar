@@ -1,20 +1,9 @@
 {
- "ok": true,
- "status": "ok",
- "ran_at": "2026-12-29 16:06:13",
- "run_id": "52477929080",
- "snap_at": "2026-12-29 16:03",
- "ssb_status": "ok",
- "refreshed_count": 359,
- "from_cache": 626,
- "summary": {
-  "snap_at": "2026-12-29 16:03",
-  "refreshed_count": 359,
-  "from_cache": 626,
-  "stale_fallback": 0,
-  "ssb_status": "ok",
-  "ssb_status_label": "正常（随申办 Cookie 有效）",
-  "pd_online": null
- },
- "tail": "[1/4] 登录 lease.tfworks.cn 并全量解析首页 + map_all…\n    首页：随申办 985 + 明珠在线 62；趋势 71 天；并集 1047（本地缓存 985）\n    随申办原生：getNotice 7 条；getProjectList 982 条（新增未上架项目 0 个）\n[2/4] 拉取各随申办项目全字段户型数据（985 个，明珠在线 62 个不走此接口）…\n    智能增量：本轮重拉 359 / 985 个项目（无缓存 0、首页在线变化 0、原生可租/轮候变化 239、轮转兜底 120；解析不到在线数跳过 0）\n    已取 150 / 985（失败 0，缓存命中 62）\n    已取 300 / 985（失败 0，缓存命中 158）\n    已取 450 / 985（失败 0，缓存命中 283）\n    已取 600 / 985（失败 0，缓存命中 400）\n    已取 750 / 985（失败 0，缓存命中 412）\n    已取 900 / 985（失败 0，缓存命中 550）\n    成功 985（其中缓存兜底 626），失败 0\n[2b] 快速探测评论（196 个 key：含已知 5、零评论盲区轮转 180）…\n    非空评论 5 个 key\n    已更新原生可租/轮候基线（982 个项目，供下轮同源环比）\n[3/4] 快照 2026-12-29 16:03 已入库：1047 项目 / 1814 户型 / 62 明珠在线 / 71 趋势天；上一快照 2026-12-29 15:32，变化 0 条\n[3b] 补齐图片…\n    图片清单 511 张（户型+实景+pdphoto），新下载 0，失败 0；有图项目 758，本地图片总数 7021\n[4/4] 导出：/home/runner/work/sh-rent-radar/sh-rent-radar/housing-radar-web/data/db_rows_202612291603.json（2861 行）+ extras.json；本地图片 7021\n    本轮变化：{\"added_dt\": 0, \"removed_dt\": 0, \"rent_flat_up\": 0, \"rent_flat_down\": 0, \"rent_flat_zero_to_pos\": 0, \"turn_up\": 0, \"turn_down\": 0, \"rent_changed\": 0, \"project_fields\": 0, \"new_projects\": 0, \"detail_changes\": 0}\n    已有快照：2026-12-29 14:28, 2026-12-29 14:42, 2026-12-29 14:45, 2026-12-29 15:32, 2026-12-29 16:03\n"
+ "ok": false,
+ "status": "failed",
+ "guard_message": "",
+ "error": "urllib.error.URLError: <urlopen error _ssl.c:994: The handshake operation timed out>",
+ "ran_at": "2026-12-29 17:42:03",
+ "run_id": "52493336835",
+ "tail": "[1/4] 登录 lease.tfworks.cn 并全量解析首页 + map_all…\nTraceback (most recent call last):\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/urllib/request.py\", line 1357, in do_open\n    h.request(req.get_method(), req.selector, req.data, headers,\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/http/client.py\", line 1386, in request\n    self._send_request(method, url, body, headers, encode_chunked)\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/http/client.py\", line 1432, in _send_request\n    self.endheaders(body, encode_chunked=encode_chunked)\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/http/client.py\", line 1381, in endheaders\n    self._send_output(message_body, encode_chunked=encode_chunked)\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/http/client.py\", line 1141, in _send_output\n    self.send(msg)\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/http/client.py\", line 1085, in send\n    self.connect()\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/http/client.py\", line 1527, in connect\n    self.sock = self._context.wrap_socket(self.sock,\n                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/ssl.py\", line 455, in wrap_socket\n    return self.sslsocket_class._create(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/ssl.py\", line 1054, in _create\n    self.do_handshake()\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/ssl.py\", line 1332, in do_handshake\n    self._sslobj.do_handshake()\nTimeoutError: _ssl.c:994: The handshake operation timed out\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/home/runner/work/sh-rent-radar/sh-rent-radar/housing-radar-web/lease_collector.py\", line 1647, in <module>\n    main()\n  File \"/home/runner/work/sh-rent-radar/sh-rent-radar/housing-radar-web/lease_collector.py\", line 1333, in main\n    api.login(email, pw)\n  File \"/home/runner/work/sh-rent-radar/sh-rent-radar/housing-radar-web/lease_collector.py\", line 124, in login\n    with self.opener.open(req, timeout=30) as resp:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/urllib/request.py\", line 515, in open\n    response = self._open(req, data)\n               ^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/urllib/request.py\", line 532, in _open\n    result = self._call_chain(self.handle_open, protocol, protocol +\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/urllib/request.py\", line 492, in _call_chain\n    result = func(*args)\n             ^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/urllib/request.py\", line 1405, in https_open\n    return self.do_open(http.client.HTTPSConnection, req,\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/urllib/request.py\", line 1360, in do_open\n    raise URLError(err)\nurllib.error.URLError: <urlopen error _ssl.c:994: The handshake operation timed out>\n"
 }

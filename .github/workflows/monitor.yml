@@ -185,24 +185,6 @@ jobs:
           ls -lh publish/data/*.json
           du -sh publish publish/data
 
-      - name: Setup Pages
-        if: success()
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Upload Pages artifact
-        if: success()
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: publish
-          retention-days: 1
-
-      - name: Deploy to GitHub Pages
-        if: success()
-        id: deployment
-        uses: actions/deploy-pages@v4
-
       - name: Ensure cache paths exist
         if: success()
         run: |
@@ -222,6 +204,28 @@ jobs:
             housing-radar-web/data/last_full.json
             housing-radar-web/data/comments.json
           key: state-${{ github.run_id }}
+
+      - name: Setup Pages
+        if: success()
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages artifact
+        if: success()
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: publish
+          retention-days: 1
+
+      - name: Wait for Pages artifact metadata
+        if: success()
+        run: sleep 15
+
+      - name: Deploy to GitHub Pages
+        if: success()
+        id: deployment
+        uses: actions/deploy-pages@v4
 
       - name: Cleanup old state caches (keep newest 2)
         if: always()

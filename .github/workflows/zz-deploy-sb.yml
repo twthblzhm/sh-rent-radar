@@ -21,25 +21,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
-      - name: Fetch payload from temp storage and verify SHA-256
+      - name: Fetch payload to /tmp and verify SHA-256
         run: |
           python3 - <<'PY'
           import hashlib, json, pathlib, urllib.request
           base = "https://dgbhfawjnkttbfpqvdfl.supabase.co/storage/v1/object/public/deploy-tmp/918dd7917eec74c31aa48f1d"
+          root = pathlib.Path("/tmp/payload")
+          root.mkdir(parents=True, exist_ok=True)
           manifest = json.loads(urllib.request.urlopen(base + "/manifest.json", timeout=30).read().decode("utf-8"))
           for f in manifest["files"]:
               raw = urllib.request.urlopen(base + "/" + f["blob"], timeout=60).read()
               assert len(raw) == f["size"], ("size mismatch", f["path"])
               assert hashlib.sha256(raw).hexdigest() == f["sha256"], ("sha mismatch", f["path"])
-              dest = pathlib.Path(f["path"])
+              dest = root / f["path"]
               dest.parent.mkdir(parents=True, exist_ok=True)
               dest.write_bytes(raw)
               print("verified", f["path"], len(raw))
           PY
 
-      - name: Commit verified sources, dispatch monitor.yml, self-delete
+      - name: Align main, copy verified files, push, dispatch monitor, self-delete
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,18 +49,29 @@ jobs:
           git config user.name "rent-radar-bot"
           git config user.email "rent-radar-bot@users.noreply.github.com"
           git config core.autocrlf false
-          git pull --rebase origin main
+          git fetch origin main
+          git reset --hard origin/main
+          for rel in housing-radar-web/app.js housing-radar-web/template.html housing-radar-web/config.js housing-radar-web/supabase_schema.sql .github/workflows/monitor.yml README.md; do
+            cp "/tmp/payload/$rel" "$rel"
+          done
           git add -- housing-radar-web/app.js housing-radar-web/template.html housing-radar-web/config.js housing-radar-web/supabase_schema.sql .github/workflows/monitor.yml README.md
           if ! git diff --cached --quiet; then
             git commit -m "feat: replace WorkBuddy with native Supabase Auth + RLS user cloud sync [skip ci]"
           fi
-          git push origin HEAD:main
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then break; fi
+            git pull --rebase origin main
+            [ "$i" = "3" ] && exit 1
+          done
           ok=0
           for i in 1 2 3; do
             if gh workflow run monitor.yml --ref main; then ok=1; break; fi
             sleep 10
           done
           [ "$ok" = "1" ]
-          git rm .github/workflows/zz-deploy-sb.yml
+          git fetch origin main
+          git reset --hard origin/main
+          git rm -q .github/workflows/zz-deploy-sb.yml
           git commit -m "chore: remove one-shot deploy workflow [skip ci]"
+          git pull --rebase origin main
           git push origin HEAD:main

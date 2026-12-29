@@ -1,0 +1,84 @@
+name: ZZ Deploy SSB Bridge Once
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/zz-deploy-ssb-bridge.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-standalone-ssb
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch live data snapshot and build HTML with updated app.js
+        run: |
+          python - <<'PY'
+          import json, pathlib, re, urllib.request
+
+          site = "https://twthblzhm.github.io/sh-rent-radar/"
+          hdrs = {"User-Agent": "Mozilla/5.0", "Cache-Control": "no-cache"}
+
+          def get_bytes(url):
+              req = urllib.request.Request(url, headers=hdrs)
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return r.read()
+
+          root = pathlib.Path("housing-radar-web")
+          html = get_bytes(site + "?t=" + str(int(__import__("time").time()))).decode("utf-8")
+          m = re.search(r'<script type="application/json" id="basePack">(.*?)</script>', html, re.S)
+          assert m, "basePack not found in live HTML"
+          bp_text = m.group(1).strip()
+          json.loads(bp_text)  # validate JSON
+          (root / "data" / "base_pack.json").write_text(bp_text, encoding="utf-8")
+
+          pub = pathlib.Path("publish")
+          (pub / "data").mkdir(parents=True, exist_ok=True)
+          names = [
+              "web_pack.json", "project_texts.json", "delta_prev.json", "extras.json",
+              "photo_index.json", "build_baseline.json", "last_run.json", "ci_status.json",
+          ]
+          for name in names:
+              data = get_bytes(site + "data/" + name)
+              json.loads(data.decode("utf-8"))
+              (pub / "data" / name).write_bytes(data)
+              print("copied live", name, len(data))
+          PY
+          cd housing-radar-web && python merge.py && cd ..
+          cp housing-radar-web/index.html publish/index.html
+          cp -r housing-radar-web/data/photos publish/data/photos
+          touch publish/.nojekyll
+          python - <<'PY'
+          import pathlib, json
+          html = pathlib.Path("publish/index.html").read_text(encoding="utf-8")
+          assert "SSB_SSO_BRIDGE" in html and "loginsso/in?callback=" in html, "bridge missing in built HTML"
+          assert "__BASE_PACK__" not in html, "unreplaced __BASE_PACK__"
+          assert "__CSS__" not in html and "__APP_JS__" not in html
+          wp = json.loads(pathlib.Path("publish/data/web_pack.json").read_text(encoding="utf-8"))
+          print("HTML bytes:", len(html.encode("utf-8")), "web_pack keys:", list(wp.keys())[:10])
+          PY
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: publish
+          retention-days: 1
+      - id: deployment
+        uses: actions/deploy-pages@v4

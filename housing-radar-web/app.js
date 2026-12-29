@@ -1996,7 +1996,7 @@ function bindEvents() {
     $("byName").value = $("byYear").value = $("byUrl").value = $("byDate").value = "";
     await reloadYears();
     msg("房龄已保存并重算：" + name + " " + year + " 年（" + (isCloudMode() ? "云账号" : "本机") + "）。", false);
-  });
+  };
 
   // 本机备份导出 / 导入
   $("btnExportBackup").onclick = function () {

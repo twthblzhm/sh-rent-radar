@@ -148,7 +148,7 @@ class Lease(object):
 # ---------------- 登录首页全量解析 ----------------
 ITEM_RE = re.compile(r'<li class="pditem" ([^>]*?)>(.*?)</li>', re.S)
 CELL_RE = re.compile(r'<div class="pdcell"><b>([^<]+)</b>(.*?)</div>', re.S)
-PDPHOTO_RE = re.compile(r'/api/pdphoto\?path=([^"\'<>]+)')
+PDPHOTO_RE = re.compile(r'/api/pdphoto\?path=([^"\'&<>]+)')
 TREND_RE = re.compile(r"var TREND\s*=\s*(\[.*?\]);", re.S)
 
 
@@ -181,7 +181,7 @@ def parse_homepage(html_text):
         mtel = re.search(r'·\s*([0-9]{3,4}-?[0-9]{7,8})', clean(body))
         if mtel:
             tel = mtel.group(1)
-        badges = [clean(x) for x in re.findall(r'class="badge [^"]+>([^<]+)<', body)]
+        badges = [clean(x) for x in re.findall(r'class="badge [^"]+">([^<]+)<', body)]
         chips = [clean(x) for x in re.findall(r'class="pdhz-chip">([^<]*)<', body)]
         pdpaths = []
         for raw_p in PDPHOTO_RE.findall(body):

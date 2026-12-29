@@ -1,0 +1,56 @@
+name: zz-ssb-bridge-once
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/zz-ssb-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: zz-ssb-bridge
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Apply verified SSB SSO bridge patch to app.js and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          s = open("housing-radar-web/app.js", encoding="utf-8").read()
+          assert hashlib.sha256(s.encode("utf-8")).hexdigest() == "200e634620d12268f3b4a0b1eabb5b4fb6e3a57bf07584be8b9583b57bc1f2f3", "unexpected base app.js sha"
+          pairs = json.loads(r'''[["function ssbOpenUrl(url) {\n  const u = String(url || \"\");\n  if (u.indexOf(\"https://zwdt.sh.gov.cn/\") === 0 || u.indexOf(\"http://zwdt.sh.gov.cn/\") === 0 || u.indexOf(\"https://www.zwdt.sh.gov.cn/\") === 0) return SSB_LOGIN_ENTRY + encodeURIComponent(u);\n  return u;\n}", "const SSB_SSO_BRIDGE = \"https://zwdt.sh.gov.cn/smzy/shspace/loginsso/in?callback=\";\nfunction ssbOpenUrl(url) {\n  const u = String(url || \"\");\n  if (u.indexOf(\"https://zwdt.sh.gov.cn/\") === 0 || u.indexOf(\"http://zwdt.sh.gov.cn/\") === 0 || u.indexOf(\"https://www.zwdt.sh.gov.cn/\") === 0) return SSB_LOGIN_ENTRY + encodeURIComponent(SSB_SSO_BRIDGE + encodeURIComponent(u));\n  return u;\n}"], ["随申办详情需本人登录（Cookie 不跨浏览器共享，未登录直接开旧链接会显示空白页）。点上方按钮进官方入口，用「随申办」App 扫码或账号密码登录后会自动跳回该项目。", "随申办详情需本人登录（Cookie 不跨浏览器共享，未登录直接开旧链接会显示空白页）。点上方按钮进官方入口，用「随申办」App 扫码或账号密码登录后会自动跳回该项目（若刚登录完落到空白页，回本页再点一次即可直达）。"]]''')
+          for idx, (old, new) in enumerate(pairs, 1):
+              assert old and s.count(old) == 1, ('count mismatch', idx, s.count(old))
+              s = s.replace(old, new)
+          b = s.encode("utf-8")
+          sha = hashlib.sha256(b).hexdigest()
+          assert sha == "78c35992602323c1023ee6b7515124eaa28b3f5904d5bf68d4b726d9fd66085a" and len(b) == 132189, (sha, len(b))
+          open("housing-radar-web/app.js", "wb").write(b)
+          print("patched app.js sha256 verified OK:", sha)
+          PY
+          git config user.name "rent-radar-bot"
+          git config user.email "rent-radar-bot@users.noreply.github.com"
+          git config core.autocrlf false
+          git add -- housing-radar-web/app.js
+          if ! git diff --cached --quiet; then
+            git commit -m "fix: route Suishenban links through official loginsso bridge to avoid 405 POST [skip ci]"
+          fi
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then break; fi
+            git pull --rebase origin main
+            if [ "$i" = "3" ]; then exit 1; fi
+          done
+          gh workflow run monitor.yml --ref main

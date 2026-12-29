@@ -49,6 +49,10 @@ const DEFAULT_PREFERENCES = {
   tier1_max_min: 40,
   tier2_max_min: 60,
   tier3_max_min: 80,
+  tier1_max_km: 20,
+  tier2_max_km: 30,
+  tier3_max_km: 40,
+  commute_metric: "time",
   gate_toggles: { area: true, rent: true, age: true },
   target_bedrooms: "二房或三房",
   base_data_trust: true,
@@ -69,8 +73,9 @@ const state = {
   evaluated: [],
   prevMap: {},
   changes: { list: [], agg: {} },
-  tab: "rec",
-  recMode: "ready",
+  tab: "launch",
+  recMode: "leak",
+  commuteView: { _init: false, metric: "time", bucket: "am" },
   recSort: "smart",
   detail: { pid: null, key: null },
   photoIndex: {},
@@ -427,7 +432,7 @@ async function doPasswordAuth(kind) {
   $("loginErr").className = "err";
   $("loginErr").textContent = "";
   const email = ($("pwdEmail").value || "").trim();
-  const password = $("pwdPass").value || "";
+  const password = ($("pwdPass").value || "");
   if (!validEmail(email)) { $("loginErr").textContent = "请输入有效邮箱地址"; return; }
   if (password.length < 6) { $("loginErr").textContent = "密码至少 6 位"; return; }
   const btn = kind === "signup" ? $("btnPwdSignup") : $("btnPwdLogin");
@@ -791,14 +796,93 @@ function isMorningRush() {
   const d = new Date(), day = d.getDay(), m = d.getHours() * 60 + d.getMinutes();
   return day >= 1 && day <= 5 && m >= 450 && m <= 570; // 工作日 07:30–09:30
 }
+function isEveningRush() {
+  const d = new Date(), day = d.getDay(), m = d.getHours() * 60 + d.getMinutes();
+  return day >= 1 && day <= 5 && m >= 1020 && m <= 1170; // 工作日 17:00–19:30
+}
+function periodKeyNow() {
+  if (isMorningRush()) return "am";
+  if (isEveningRush()) return "pm";
+  return "flat";
+}
+function bucketLabel(k) {
+  if (k === "pm") return "晚高峰";
+  if (k === "flat") return "平峰实时";
+  return "早高峰";
+}
+const LS_COMMUTE_VIEW = "radar_commute_view_v1";
+function getCommuteView(pref) {
+  if (!state.commuteView || !state.commuteView._init) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(LS_COMMUTE_VIEW) || "{}"); } catch (e) { saved = {}; }
+    state.commuteView = {
+      _init: true,
+      metric: (saved && saved.metric) || (pref && pref.commute_metric) || "time",
+      bucket: (saved && saved.bucket) || "am"
+    };
+  }
+  return state.commuteView;
+}
+function setCommuteView(patch) {
+  const v = getCommuteView({});
+  Object.assign(v, patch || {});
+  try { localStorage.setItem(LS_COMMUTE_VIEW, JSON.stringify({ metric: v.metric, bucket: v.bucket })); } catch (e) {}
+  evaluateAll(); computeChanges(); renderAll();
+}
+// 早/晚/平峰独立缓存池；旧版 drive2 按 rush 标记兼容迁移（早高峰池绝不被非早高峰覆盖）
+function activeDriveMap(cache, bucket) {
+  const out = {};
+  const d2 = (cache && cache.drive2) || {};
+  Object.keys(d2).forEach(function (pid) {
+    const c = d2[pid];
+    if (!c || c.min === undefined || c.min === null) return;
+    if (bucket === "am" && c.rush !== false) out[pid] = c;
+    else if (bucket === "pm" && c.rush === "pm") out[pid] = c;
+    else if (bucket === "flat") out[pid] = c;
+  });
+  const bmap = (cache && cache["drive_" + bucket]) || {};
+  Object.keys(bmap).forEach(function (pid) {
+    const c = bmap[pid];
+    if (c && c.min !== undefined && c.min !== null) out[pid] = c;
+  });
+  return out;
+}
+// 纯函数算档：km 模式优先按高德驾车里程；无驾车结果回退直线推定
+function computeCommuteTier(driveMin, driveKm, straightKm, pref, metric) {
+  const t1 = Number(pref.tier1_max_min), t2 = Number(pref.tier2_max_min), t3 = Number(pref.tier3_max_min);
+  const k1 = Number(pref.tier1_max_km || 20), k2 = Number(pref.tier2_max_km || 30), k3 = Number(pref.tier3_max_km || 40);
+  let tier = "待算", tierRank = 9, tierEstimated = true, tierMode = metric === "km" ? "km" : "time";
+  if (metric === "km" && driveKm !== null && driveKm !== undefined && !isNaN(Number(driveKm))) {
+    const km = Number(driveKm);
+    tierEstimated = false; tierMode = "km";
+    if (km <= k1) { tier = "一档"; tierRank = 0; }
+    else if (km <= k2) { tier = "二档"; tierRank = 1; }
+    else if (km <= k3) { tier = "三档"; tierRank = 2; }
+    else { tier = "较远"; tierRank = 3; }
+  } else if (driveMin !== null && driveMin !== undefined) {
+    tierEstimated = false; tierMode = "time";
+    if (driveMin <= t1) { tier = "一档"; tierRank = 0; }
+    else if (driveMin <= t2) { tier = "二档"; tierRank = 1; }
+    else if (driveMin <= t3) { tier = "三档"; tierRank = 2; }
+    else { tier = "较远"; tierRank = 3; }
+  } else if (straightKm !== null && straightKm !== undefined) {
+    tierMode = "straight";
+    if (straightKm <= 7) { tier = "推定一档"; tierRank = 0.5; }
+    else if (straightKm <= 15) { tier = "推定二档"; tierRank = 1.5; }
+    else if (straightKm <= 25) { tier = "推定三档"; tierRank = 2.5; }
+    else { tier = "推定较远"; tierRank = 3.5; }
+  }
+  return { tier: tier, tierRank: tierRank, tierEstimated: tierEstimated, tierMode: tierMode };
+}
 async function recalcCommute(manual) {
   const key = state.settings && state.settings.amap_web_key;
   if (!key) { if (manual) msg("未配置高德 Web服务 Key，通勤显示直线距离。", true); return; }
   if (state.commuteRunning) return;
   state.commuteRunning = true;
+  const pk = periodKeyNow(), pLabel = bucketLabel(pk);
   try {
     const workplace = String((state.profile && state.profile.workplace) || "").trim();
-    const cache = deepMerge({ geo: {}, dest: {}, drive: {}, drive2: {} }, state.settings.commute_cache || {});
+    const cache = deepMerge({ geo: {}, dest: {}, drive: {}, drive2: {}, drive_am: {}, drive_pm: {}, drive_flat: {} }, state.settings.commute_cache || {});
     let destLoc = cache.dest && cache.dest.name === workplace ? cache.dest.loc : "";
     if (!destLoc) {
       if (manual) msg("正在定位工作地「" + workplace + "」…");
@@ -812,6 +896,9 @@ async function recalcCommute(manual) {
       if (!destLoc) throw new Error("定位不到工作地，请写得更具体（带区名/路名）");
       cache.dest = { name: workplace, loc: destLoc };
       cache.drive2 = {};
+      cache.drive_am = {};
+      cache.drive_pm = {};
+      cache.drive_flat = {};
     }
     state.amapDest = parseLngLat(destLoc);
     const pids = {};
@@ -819,21 +906,27 @@ async function recalcCommute(manual) {
       if (x.coreOk && x.lon !== null && x.lat !== null && !pids[x.pid]) pids[x.pid] = { lon: x.lon, lat: x.lat };
     });
     const allPids = Object.keys(pids);
-    const wantRush = isMorningRush();
-    const todo = allPids.filter(function (pid) {
-      const c = cache.drive2[pid];
-      if (!(c && c.min !== undefined && c.min !== null)) return true;
-      // 早高峰时段需把非早高峰结果重算一次，避免夜间/平时路况污染分档
-      return wantRush && c.rush !== true;
+    const bmap = Object.assign({}, cache["drive_" + pk] || {});
+    let todo = allPids.filter(function (pid) {
+      const c = bmap[pid];
+      return !(c && typeof c.min === "number" && c.min > 0);
     });
+    if (manual && !todo.length) {
+      if (confirm("当前「" + pLabel + "」缓存已覆盖 " + allPids.length + " 个候选项目，是否强制按当前实时路况全部重算？\n（只会更新「" + pLabel + "」缓存，不影响其他时段缓存；消耗高德配额）")) {
+        todo = allPids.slice();
+      } else {
+        msg("已取消重算；「" + pLabel + "」缓存保持不变。", false);
+        return;
+      }
+    }
     if (!todo.length) {
       if (state.settings && (state.settings.commute_date !== todayStr() || state.settings.commute_stale)) {
         await saveSettingsPatch({ commute_date: todayStr(), commute_stale: false });
       }
-      if (manual) msg("通勤已是最新：" + allPids.length + " 个候选全部有高德驾车结果（" + (cache.period || "历史") + "，" + (cache.calc_date ? cache.calc_date + " " : "") + (cache.at || state.settings.commute_date || "") + "），无需重算；如需刷新，去「设置」点「重置通勤缓存」。", false);
+      msg("「" + pLabel + "」缓存已齐全（" + allPids.length + " 个候选项目），其他时段缓存未改动。", false);
       return;
     }
-    if (manual) msg("正在计算 " + todo.length + " / " + allPids.length + " 个候选项目的驾车通勤…");
+    if (manual) msg("正在计算「" + pLabel + "」口径 " + todo.length + " / " + allPids.length + " 个候选项目的驾车通勤（仅更新此口径缓存）…");
     let ok = 0, fail = 0;
     for (let i = 0; i < todo.length; i += 90) {
       const chunk = todo.slice(i, i + 90);
@@ -845,28 +938,37 @@ async function recalcCommute(manual) {
       (j.results || []).forEach(function (r) {
         const idx = Number(r.origin_id) - 1;
         if (idx >= 0 && idx < chunk.length && r.distance && r.duration) {
-          got[chunk[idx]] = { km: Math.round(Number(r.distance) / 100) / 10, min: Math.round(Number(r.duration) / 60), at: hmNow(), rush: wantRush };
+          got[chunk[idx]] = { km: Math.round(Number(r.distance) / 100) / 10, min: Math.round(Number(r.duration) / 60), at: hmNow(), date: todayStr(), rush: pk };
         }
       });
       chunk.forEach(function (pid) {
-        if (got[pid]) { cache.drive2[pid] = got[pid]; ok++; }
-        else { cache.drive2[pid] = { km: null, min: null, fail: true, at: hmNow() }; fail++; }
+        if (got[pid]) {
+          bmap[pid] = got[pid];
+          if (pk === "am") cache.drive2[pid] = Object.assign({}, got[pid], { rush: true });
+          ok++;
+        } else {
+          if (!(bmap[pid] && typeof bmap[pid].min === "number")) bmap[pid] = { km: null, min: null, fail: true, at: hmNow(), date: todayStr(), rush: pk };
+          fail++;
+        }
       });
     }
-    cache.at = hmNow();
-    cache.period = isMorningRush() ? "早高峰" : "实时路况";
+    cache["drive_" + pk] = bmap;
+    cache["meta_" + pk] = { at: hmNow(), calc_date: todayStr(), label: pLabel };
+    cache.period = pLabel;
     cache.calc_date = todayStr();
+    cache.at = hmNow();
     const saveErr = await saveSettingsPatch({ commute_cache: cache, commute_date: todayStr(), commute_stale: false });
     if (saveErr) msg(saveErr.message, true);
-    evaluateAll();
-    renderAll();
-    if (manual) msg("通勤算路完成：本次成功 " + ok + " 个 / 当前候选 " + allPids.length + " 个（缓存共 " + Object.keys(cache.drive2).length + " 个）" + (fail ? "，" + fail + " 个失败（保持直线距离）" : "") + "，口径为高德驾车·" + cache.period + "（" + cache.calc_date + " " + cache.at + "）。", false);
+    // 视图切到刚计算的口径，用户立即看到结果
+    setCommuteView({ bucket: pk });
+    if (manual) msg("「" + pLabel + "」通勤算路完成：本次成功 " + ok + " 个 / 候选 " + allPids.length + " 个（此口径缓存共 " + Object.keys(bmap).filter(function (k) { return bmap[k] && bmap[k].min != null; }).length + " 个）" +
+      (fail ? "，" + fail + " 个失败（保留旧值或显示直线）" : "") + "。早/晚/平峰其他缓存未覆盖。", false);
   } catch (e) {
     if (state.settings) {
       state.settings.commute_stale = true;
       try { await saveSettingsPatch({ commute_stale: true }); } catch (e2) { /* ignore */ }
     }
-    msg("通勤算路失败：" + e.message, true);
+    msg("通勤算路失败（「" + pLabel + "」口径旧缓存已保留）：" + e.message, true);
   } finally {
     state.commuteRunning = false;
   }
@@ -874,13 +976,15 @@ async function recalcCommute(manual) {
 function maybeAutoCommute() {
   const s = state.settings;
   if (!s || !s.amap_web_key || state.commuteRunning) return;
-  const cache = s.commute_cache || {};
-  const drive2 = cache.drive2 || {};
-  const hasDest = !!(cache.dest && cache.dest.name === String((state.profile && state.profile.workplace) || "").trim());
-  // 只在早高峰自动算路，避免夜间路况覆盖早高峰通勤分档
+  // 只在早高峰自动算路，且只写早高峰缓存（drive_am），不碰晚高峰/平峰
   if (!isMorningRush()) return;
-  const allRush = Object.keys(drive2).length > 0 && Object.keys(drive2).every(function (k) { return drive2[k] && drive2[k].rush === true; });
-  if (hasDest && s.commute_date === todayStr() && !s.commute_stale && cache.period === "早高峰" && allRush) return;
+  const cache = s.commute_cache || {};
+  const bmap = cache.drive_am || {};
+  const meta = cache.meta_am || {};
+  const corePids = {};
+  state.evaluated.forEach(function (x) { if (x.coreOk && x.lon !== null && x.lat !== null) corePids[x.pid] = 1; });
+  const need = Object.keys(corePids).some(function (pid) { return !(bmap[pid] && typeof bmap[pid].min === "number"); });
+  if (!need && meta.calc_date === todayStr() && !s.commute_stale) return;
   recalcCommute(false);
 }
 
@@ -942,8 +1046,9 @@ function evaluateAll() {
   // 房龄台账优先按随申办项目 ID 匹配，项目改名不丢核实结果
 
   const cache = (state.settings && state.settings.commute_cache) || {};
+  const cv = getCommuteView(pref);
   const driveByName = cache.drive || {};
-  const driveByPid = cache.drive2 || {};
+  const driveByPid = activeDriveMap(cache, cv.bucket);
   const di = resolveDestInfo(state.settings, p.workplace);
   const dest = di.dest || state.amapDest;
   const curYear = new Date().getFullYear();
@@ -1014,20 +1119,8 @@ function evaluateAll() {
     const driveMin = drive && typeof drive.min === "number" ? drive.min : (drive && drive.min !== null && drive.min !== undefined ? Number(drive.min) : null);
     const driveKm = drive && drive.km !== null && drive.km !== undefined ? Number(drive.km) : null;
     const straightKm = (lon !== null && lat !== null && dest) ? Math.round(haversineKm(lon, lat, dest.lng, dest.lat) * 10) / 10 : null;
-    const t1 = Number(pref.tier1_max_min), t2 = Number(pref.tier2_max_min), t3 = Number(pref.tier3_max_min);
-    let tier = "待算", tierRank = 9, tierEstimated = true;
-    if (driveMin !== null) {
-      tierEstimated = false;
-      if (driveMin <= t1) { tier = "一档"; tierRank = 0; }
-      else if (driveMin <= t2) { tier = "二档"; tierRank = 1; }
-      else if (driveMin <= t3) { tier = "三档"; tierRank = 2; }
-      else { tier = "较远"; tierRank = 3; }
-    } else if (straightKm !== null) {
-      if (straightKm <= 7) { tier = "推定一档"; tierRank = 0.5; }
-      else if (straightKm <= 15) { tier = "推定二档"; tierRank = 1.5; }
-      else if (straightKm <= 25) { tier = "推定三档"; tierRank = 2.5; }
-      else { tier = "推定较远"; tierRank = 3.5; }
-    }
+    const tierRes = computeCommuteTier(driveMin, driveKm, straightKm, pref, cv.metric);
+    const tier = tierRes.tier, tierRank = tierRes.tierRank, tierEstimated = tierRes.tierEstimated, tierMode = tierRes.tierMode;
     const commuteOk = tierRank < 2;
     const commuteFar = tierRank >= 2 && tierRank < 9; // 「待算」(tierRank=9) 不算通勤较远，归入蹲守
 
@@ -1059,6 +1152,11 @@ function evaluateAll() {
     if (areaState === "fail") failReasons.push("面积低于 " + minArea + "㎡ 门槛");
     if (rentState === "fail") failReasons.push("起租超 " + maxRent + " 元上限");
     if (ageState === "fail") failReasons.push("房龄超 " + maxAge + " 年上限");
+    const fsTxt = ((state.deltaData && state.deltaData.project_first_seen) || {})[pid] || "";
+    const fsMs = fsTxt ? parseTsMs(fsTxt) : null;
+    const firstSeenDays = fsMs !== null ? Math.max(0, (nowMs - fsMs) / 86400000) : null;
+    const isRecentLaunch = firstSeenDays !== null && firstSeenDays <= 14;
+    const isLowHeatOld = !isRecentLaunch && avail !== null && avail > 0 && wait !== null && wait <= 3;
     state.evaluated.push({
       key: row.item_key, pid: pid, project: name, district: district, address: pj.projectLocation || "",
       layout: layout, bclass: bc, dtId: d.doorTypeId || "",
@@ -1071,7 +1169,8 @@ function evaluateAll() {
       builtYear: builtYear, age: age, builtSource: by ? { url: by.source_url, date: by.source_date } : null,
       targetOk: targetOk, excluded: excluded, coreOk: coreOk,
       areaState: areaState, rentState: rentState, ageState: ageState, availState: availState,
-      commuteOk: commuteOk, commuteFar: commuteFar,
+      commuteOk: commuteOk, commuteFar: commuteFar, tierMode: tierMode, commuteBucket: cv.bucket,
+      firstSeenDays: firstSeenDays, projectFirstSeen: fsTxt, isRecentLaunch: isRecentLaunch, isLowHeatOld: isLowHeatOld,
       watchReasons: watchReasons, diffLow: diffLow, diffHigh: diffHigh,
       status: status, hasPhoto: !!(planIds.length || imageIds.length || d.photo_url),
       bigTwoExempt: bigTwoExempt, failReasons: failReasons,
@@ -1201,11 +1300,11 @@ function newReleaseList() {
 
 /* ---------- 展示辅助 ---------- */
 function tierBadge(x) {
-  const est = x.tierEstimated ? "直线" : "驾车";
-  if (x.tier === "一档" || x.tier === "推定一档") return '<span class="badge ok">' + x.tier + (x.tierEstimated ? "·直线" : "") + '</span>';
-  if (x.tier === "二档" || x.tier === "推定二档") return '<span class="badge info">' + x.tier + (x.tierEstimated ? "·直线" : "") + '</span>';
-  if (x.tier === "三档" || x.tier === "推定三档") return '<span class="badge warn">' + x.tier + '</span>';
-  if (x.tier === "较远" || x.tier === "推定较远") return '<span class="badge">' + x.tier + '</span>';
+  const suf = x.tierEstimated ? "·直线" : (x.tierMode === "km" ? "·km" : "");
+  if (x.tier === "一档" || x.tier === "推定一档") return '<span class="badge ok" title="通勤档位（' + (x.tierEstimated ? '直线距离估算' : '高德驾车' + (x.tierMode === 'km' ? '公里' : '时间')) + '）">' + esc(x.tier) + suf + '</span>';
+  if (x.tier === "二档" || x.tier === "推定二档") return '<span class="badge info">' + esc(x.tier) + suf + '</span>';
+  if (x.tier === "三档" || x.tier === "推定三档") return '<span class="badge warn">' + esc(x.tier) + suf + '</span>';
+  if (x.tier === "较远" || x.tier === "推定较远") return '<span class="badge">' + esc(x.tier) + suf + '</span>';
   return '<span class="badge">' + esc(x.tier) + '</span>';
 }
 function availBadge(x) {
@@ -1214,8 +1313,9 @@ function availBadge(x) {
   return '<span class="badge">满租 · 轮候 ' + (x.wait === null ? "?" : x.wait) + ' 人</span>';
 }
 function commuteTxt(x) {
-  if (x.driveMin !== null) return "驾车约 <b>" + x.driveMin + " 分钟</b> / " + (x.driveKm === null ? "?" : x.driveKm) + " km（高德估算）";
-  if (x.straightKm !== null) return "直线 <b>" + x.straightKm + " km</b>（未算驾车）";
+  const bl = bucketLabel(x.commuteBucket || "am");
+  if (x.driveMin !== null) return "驾车约 <b>" + x.driveMin + " 分钟</b> / " + (x.driveKm === null ? "?" : x.driveKm) + " km <i>（" + bl + "）</i>";
+  if (x.straightKm !== null) return "直线 <b>" + x.straightKm + " km</b>（未算此口径驾车）";
   return "通勤待算";
 }
 function areaTxt(x) {
@@ -1253,6 +1353,8 @@ function renderItemCard(x, extra) {
   if (x.status === "ready" && x.ageState === "unknown") reasons.push("房龄未核实（按线索放行）");
   if (x.status === "removed") reasons.push("该户型不在本轮明细中，点击详情查看该项目当前其他在租户型");
   const newBadge = (extra2.newBadge ? ' <span class="badge solid">' + esc(extra2.newBadge) + '</span>' : '') +
+    (x.isRecentLaunch ? ' <span class="badge solid" title="首次进入监控库时间：' + esc(x.projectFirstSeen || "") + '">新上线 ' + esc((x.projectFirstSeen || "").slice(5, 10)) + '</span>' : '') +
+    (x.isLowHeatOld ? ' <span class="badge warn" title="非近期新上线项目，但可租>0且轮候≤3人：长期没人抢可能有租金/户型等硬伤，建议电话核实">低轮候·留意硬伤</span>' : '') +
     (x.bigTwoExempt ? ' <span class="badge info" title="面积达到大两房豁免门槛，不按二房月租上限拦截">大两房豁免租金</span>' : '');
   return '<div class="item ' + cls + '">' +
     '<div class="item-head">' + photo +
@@ -1281,12 +1383,21 @@ function renderItemCard(x, extra) {
 function sortItems(items, mode) {
   const arr = items.slice();
   if (mode === "avail") arr.sort(function (a, b) { return (b.avail || 0) - (a.avail || 0) || a.tierRank - b.tierRank; });
-  else if (mode === "dist") arr.sort(function (a, b) { return (a.driveMin !== null ? a.driveMin : 999) - (b.driveMin !== null ? b.driveMin : 999) || (a.straightKm === null ? 999 : a.straightKm) - (b.straightKm === null ? 999 : b.straightKm); });
+  else if (mode === "dist") {
+    const useKm = getCommuteView({}).metric === "km";
+    arr.sort(function (a, b) {
+      const va = useKm ? (a.driveKm !== null && a.driveKm !== undefined ? a.driveKm : 999) : (a.driveMin !== null ? a.driveMin : 999);
+      const vb = useKm ? (b.driveKm !== null && b.driveKm !== undefined ? b.driveKm : 999) : (b.driveMin !== null ? b.driveMin : 999);
+      return va - vb || (a.straightKm === null ? 999 : a.straightKm) - (b.straightKm === null ? 999 : b.straightKm);
+    });
+  }
   else if (mode === "rent") arr.sort(function (a, b) { return (a.rentLow === null ? 1e9 : a.rentLow) - (b.rentLow === null ? 1e9 : b.rentLow); });
   else if (mode === "area") arr.sort(function (a, b) { return (b.areaHigh || 0) - (a.areaHigh || 0); });
   else if (mode === "diff") arr.sort(function (a, b) { return (a.diffLow === null ? 1e9 : a.diffLow) - (b.diffLow === null ? 1e9 : b.diffLow); });
   else arr.sort(function (a, b) {
-    return a.tierRank - b.tierRank ||
+    return (a.isLowHeatOld ? 1 : 0) - (b.isLowHeatOld ? 1 : 0) ||
+      (a.isRecentLaunch ? 0 : 1) - (b.isRecentLaunch ? 0 : 1) ||
+      a.tierRank - b.tierRank ||
       (a.status === "ready" ? 0 : 1) - (b.status === "ready" ? 0 : 1) ||
       (b.avail || 0) - (a.avail || 0) ||
       (a.rentLow === null ? 1e9 : a.rentLow) - (b.rentLow === null ? 1e9 : b.rentLow);
@@ -1299,13 +1410,40 @@ function renderRec() {
   const ready = state.evaluated.filter(function (x) { return x.status === "ready"; });
   const watch = state.evaluated.filter(function (x) { return x.status === "watch"; });
   const bg = state.evaluated.filter(function (x) { return x.status === "bg"; });
+  // 近期捡漏：近 14 天首次进入监控库的项目里，门槛过线且当前可租>0
+  const leak = state.evaluated.filter(function (x) { return x.coreOk && x.availState === "pos" && x.isRecentLaunch; });
+  leak.sort(function (a, b) {
+    return (a.firstSeenDays === null ? 99 : a.firstSeenDays) - (b.firstSeenDays === null ? 99 : b.firstSeenDays) ||
+      (a.commuteFar ? 1 : 0) - (b.commuteFar ? 1 : 0) || a.tierRank - b.tierRank || (b.avail || 0) - (a.avail || 0);
+  });
+  // 项目大变化（老项目或存量项目的实质性利好）：0→有房 / 新上架 / 放量≥2 / 起租降≥100 / 轮候大降≥20
+  const bigMap = {};
+  state.changes.list.forEach(function (c) {
+    const x = c.item;
+    if (!x || !x.coreOk || !(x.avail > 0)) return;
+    let shortB = "";
+    if (c.type === "added") shortB = "新上架户型";
+    else if (c.type === "avail_up" && c.old === 0) shortB = "0→有房 可租" + c.val;
+    else if (c.type === "avail_up" && (c.val - c.old) >= 2) shortB = "可租 +" + (c.val - c.old) + " 套";
+    else if (c.type === "rent" && (c.old - c.val) >= 100) shortB = "起租降 " + Math.round(c.old - c.val) + " 元";
+    else if (c.type === "turn" && (c.old - c.val) >= 20) shortB = "轮候 -" + Math.round(c.old - c.val) + " 人";
+    if (shortB && !bigMap[c.key]) bigMap[c.key] = { item: x, badge: shortB, text: c.text };
+  });
+  const bigs = Object.keys(bigMap).map(function (k) { return bigMap[k]; });
+  bigs.sort(function (a, b) {
+    const aOld = a.item.isRecentLaunch ? 1 : 0, bOld = b.item.isRecentLaunch ? 1 : 0;
+    return aOld - bOld || (b.item.avail || 0) - (a.item.avail || 0) || a.item.tierRank - b.item.tierRank;
+  });
   const news = newReleaseList();
-  $("statReady").textContent = ready.length;
-  $("statWatch").textContent = watch.length;
+
+  $("statLeak").textContent = leak.length;
+  $("statBig").textContent = bigs.length;
   $("statNew").textContent = news.length;
+  $("segLeak").textContent = leak.length;
+  $("segBig").textContent = bigs.length;
+  $("segNew").textContent = news.length;
   $("segReady").textContent = ready.length;
   $("segWatch").textContent = watch.length;
-  $("segNew").textContent = news.length;
   $("segBg").textContent = bg.length;
   document.querySelectorAll("#recSeg button").forEach(function (b) {
     b.classList.toggle("on", b.getAttribute("data-rec") === state.recMode);
@@ -1314,65 +1452,87 @@ function renderRec() {
 
   const p = state.profile || {};
   const pref = deepMerge(DEFAULT_PREFERENCES, p.preferences || {});
+  const cv = getCommuteView(pref);
   const s = state.settings || {};
   const meta = state.snapMeta || s.base_data_meta || {};
   $("activeProfileLabel").textContent = (p.name || "") + " · " + (p.workplace || "");
-  $("recTitle").textContent = state.recMode === "ready" ? "今天能抢什么" : (state.recMode === "watch" ? "差一点就能抢" : (state.recMode === "new" ? "本轮新放出" : "通勤较远但门槛通过"));
+  const titles = {
+    leak: "近期上线捡漏（近 14 天新上线项目 · 门槛过线且有房）",
+    big: "项目大变化（0→有房 / 放量 / 降价 / 轮候降，仅显示当前有房）",
+    new: "本轮新放出（较上一轮/早间基准）",
+    ready: "当前可抢（全门槛通过，低轮候老项目已自动靠后）",
+    watch: "蹲守（门槛差一点或当前满租）",
+    bg: "通勤较远但门槛通过"
+  };
+  $("recTitle").textContent = titles[state.recMode] || "推荐";
   $("heroSub").innerHTML = '快照 <b>' + esc(state.snapCur) + '</b> · 异动默认对比 <b>' + esc(state.snapPrev || "无") + '</b>' +
     ' · 覆盖 <b>' + (meta.projects || Object.keys(state.projects).length) + '</b> 项目 / <b>' + state.evaluated.length + '</b> 户型（已排除 ' + esc((pref.exclude_districts || []).join("、") || "无") + '）' +
     ' ｜ 门槛：' + esc(pref.target_bedrooms) + ' · ≥' + pref.min_area + '㎡ · 二/三房≤' + pref.two_bed_max_rent + '元' +
     (pref.big_two_exempt !== false ? '（大两房≥' + (pref.big_two_min_area || 100) + '㎡豁免）' : '') + ' · 房龄≤' + pref.max_build_age_years + '年';
 
+  // 预告概览提示（让用户在推荐页也能感知预告频道）
+  const ns = noticeStats();
+  // 通勤说明：按当前查看口径显示缓存来源与统计
   const cache = s.commute_cache || {};
-  const drive2n = Object.keys(cache.drive2 || {}).length;
+  const driveMap = activeDriveMap(cache, cv.bucket);
+  const metaCur = cache["meta_" + cv.bucket] || {};
+  const driveN = Object.keys(driveMap).length;
+  const amM = cache.meta_am || {}, pmM = cache.meta_pm || {}, flM = cache.meta_flat || {};
+  const amN = Object.keys(activeDriveMap(cache, "am")).length, pmN = Object.keys(activeDriveMap(cache, "pm")).length, flN = Object.keys(activeDriveMap(cache, "flat")).length;
+  $("commuteMetricSel").value = cv.metric;
+  $("commuteBucketSel").value = cv.bucket;
+  $("commuteMetaNote").innerHTML = esc(bucketLabel(cv.bucket)) + ' 已算 <b>' + driveN + '</b> 个' +
+    (metaCur.calc_date ? '（' + esc(metaCur.calc_date + " " + (metaCur.at || "")) + '）' : '（暂无此口径记录，可点重算）') +
+    ' ｜ 早:' + amN + ' · 晚:' + pmN + ' · 平:' + flN;
+
   const notice = [];
   if (!s.amap_web_key) {
-    notice.push('未配置高德 Key：当前按 <b>直线距离</b> 粗排（≤7km 推定一档 / ≤15km 推定二档，按工作地定位或近似中心坐标计算，非驾车分钟）；去「设置」填 Key 后可算驾车。');
-  } else if (s.commute_stale) {
-    notice.push('通勤缓存待更新（上次算路 ' + esc(s.commute_date || "未算") + '），当前部分为直线距离估算；可点下方按钮重算。');
+    notice.push('未配置高德 Key：当前按<b>直线距离</b>粗排；去「设置」填 Key 后可算驾车分钟/公里并切换口径。');
   } else {
-    const pLabel = esc(cache.period || "历史路况");
-    notice.push('通勤：高德驾车·<b>' + pLabel + '</b>（' + esc(cache.calc_date ? cache.calc_date + " " : "") + esc(cache.at || s.commute_date || "") + '），已算 <b>' + drive2n + '</b> 个候选项目；未覆盖的显示直线距离。' +
-      (isMorningRush() && pLabel !== "早高峰" ? ' <b>当前为早高峰，点「重算通勤」可按早高峰路况刷新。</b>' : ''));
+    notice.push('当前分档：<b>' + (cv.metric === "km" ? "驾车公里数（≤" + (pref.tier1_max_km || 20) + "/" + (pref.tier2_max_km || 30) + "/" + (pref.tier3_max_km || 40) + "km）" : "驾车分钟（≤" + pref.tier1_max_min + "/" + pref.tier2_max_min + "/" + pref.tier3_max_min + "分钟）") + '</b>，口径 <b>' + esc(bucketLabel(cv.bucket)) + '</b>（已算 ' + driveN + ' 个）。' +
+      '早晚高峰隔离：07:30–09:30 重算只写早高峰、17:00–19:30 只写晚高峰、其余时段只写平峰，互不覆盖。');
   }
-  notice.push(isNaN(Number(pref.two_bed_max_rent)) ? '' : '价格是户型的<b>区间</b>（原始公告按套型给区间）：起租≤上限但上限超限的进「蹲守」，需电话核实具体套型。');
+  notice.push('上新优先：<b>预告/新发现</b>和<b>近 14 天上线捡漏</b>排最前；「大变化」只看 0→有房、放量、降价、轮候大降。老项目没人排队（轮候≤3 人）的标「低轮候·留意硬伤」并降权。' +
+    ' <button type="button" data-act="go-launch" style="padding:2px 8px;font-size:12px;margin-left:4px">看上新预告（共 ' + ns.total + ' 条）</button>');
   $("heroNotice").innerHTML = notice.join("<br>") +
-    (s.amap_web_key ? ' <button type="button" data-act="recalc-commute" style="padding:3px 8px;font-size:12px">重算通勤</button>' : '');
+    (s.amap_web_key ? '<div style="margin-top:5px"><button type="button" data-act="recalc-commute" style="padding:3px 8px;font-size:12px">重算当前口径通勤（' + esc(bucketLabel(periodKeyNow())) + '）</button> <span class="note">按钮按当前北京时间时段写入对应缓存，不会覆盖其他时段</span></div>' : '');
 
   let html = "";
-  if (state.recMode === "new") {
-    if (!news.length) {
-      html = '<div class="card empty">本轮（' + esc(state.snapPrev || "无") + ' → ' + esc(state.snapCur) + '）没有发现符合当前门槛（' + esc(pref.target_bedrooms) + '、面积≥' + pref.min_area + '㎡、租金与房龄过线）的新上架或可租增加。<br>' +
-        '说明：「新放出」与推荐共用同一套门槛口径；若当前偏好较严，可到「异动」页或「设置」调整门槛。两轮快照若都复用缓存且余量未变则不会有增量。</div>';
-    } else {
-      html = news.map(function (c) {
-        const badge = c.type === "added" ? "新上架" : "刚放出 +" + (c.val - c.old) + " 套";
-        return renderItemCard(c.item, { newBadge: badge });
-      }).join("");
-    }
+  const cap = 80;
+  if (state.recMode === "leak") {
+    const shown = leak.slice(0, cap);
+    html = shown.length ? shown.map(function (x) { return renderItemCard(x); }).join("") :
+      '<div class="card empty">近 14 天首次进入监控库且过门槛、当前可租&gt;0 的项目暂无。<br>「首次上线」跟踪排除了系统建库批量导入的老项目；新项目一进入监控库会自动出现在这里。即将入市的项目可去「预告上新」提前盯。</div>';
+  } else if (state.recMode === "big") {
+    const shown = bigs.slice(0, cap);
+    html = shown.length ? shown.map(function (b) { return renderItemCard(b.item, { newBadge: b.badge }); }).join("") :
+      '<div class="card empty">本对比区间暂无符合条件的项目利好大变化（0→有房、放量≥2、起租降≥100元、轮候降≥20 且当前可租&gt;0）。老项目未发生大变化时不建议盲目追低轮候空置项。</div>';
+  } else if (state.recMode === "new") {
+    html = news.length ? news.slice(0, cap).map(function (c) {
+      const badge = c.type === "added" ? "新上架" : "刚放出 +" + (c.val - c.old) + " 套";
+      return renderItemCard(c.item, { newBadge: badge });
+    }).join("") : '<div class="card empty">本轮（' + esc(state.snapPrev || "无") + ' → ' + esc(state.snapCur) + '）没有发现符合当前门槛的新上架或可租增加。也可看「近期捡漏」（覆盖近 14 天新上线项目）或「预告上新」。</div>';
   } else {
     const source = state.recMode === "ready" ? ready : (state.recMode === "watch" ? watch : bg);
     const sorted = sortItems(source, state.recSort);
-    const cap = 80;
     const shown = sorted.slice(0, cap);
     if (!shown.length) {
       const tips = {
-        ready: "没有同时满足全部门槛且当前有可租套数的户型。看「蹲守」有哪些只差一点，或去「找房」放宽筛选。",
+        ready: "没有同时满足全部门槛且当前有可租套数的户型。看「近期捡漏」或「蹲守」，也可去「预告上新」提前蹲即将供应项目。",
         watch: "没有蹲守项：要么当前都有房，要么门槛没过。",
         bg: "没有通勤较远但门槛通过的项目。"
       };
-      html = '<div class="card empty">' + tips[state.recMode] + '</div>';
+      html = '<div class="card empty">' + (tips[state.recMode] || "暂无数据") + '</div>';
     } else {
       html = shown.map(function (x) { return renderItemCard(x); }).join("");
       if (sorted.length > cap) html += '<div class="card note">当前视图共 ' + sorted.length + ' 条，仅显示前 ' + cap + ' 条；可换排序或去「找房」筛选。</div>';
     }
   }
   $("recList").innerHTML = html;
-  const snapMeta = state.snapMeta || {};
-  const refreshInfo = snapMeta.refresh_label ? ('本轮采集策略：' + esc(snapMeta.refresh_label) + '。<br>') : '';
-  $("recHint").innerHTML = refreshInfo + '口径：<b>可租/轮候/在线套数</b>来自随申办同源户型明细（rentFlatNum/turnPersonNum/onlineFlatNum）——本轮新拉的项目时间为 ' + esc(state.snapCur) +
-    '，缓存复用的项目在各卡片上标注<b>上次实际拉取时间</b>（不再统一标“实时”）；<b>面积/月租</b>为户型区间原文；<b>房龄</b>为手动核实台账（含公共基线与你的核实，个人覆盖公共），未核实按线索放行并标注；' +
-    '「可抢」= 户型/面积/租金（含大两房豁免）/房龄过门槛 + 当前可租>0 + 通勤在一/二档。同一时间只能实际承租一处，签约前先与现住运营方确认退租时点。';
+  const refreshInfo = meta.refresh_label ? ('本轮采集策略：' + esc(meta.refresh_label) + '。<br>') : '';
+  $("recHint").innerHTML = refreshInfo + '口径：<b>可租/轮候/在线套数</b>来自随申办同源户型明细——本轮新拉的项目时间为 ' + esc(state.snapCur) +
+    '，缓存复用的项目在各卡片上标注<b>上次实际拉取时间</b>；<b>首次上线时间</b>取项目首次出现在采集快照的时刻（已排除系统建库批量导入时间），项目级跟踪自记录建立后持续累积；' +
+    '<b>可租/轮候机会</b>请结合电话与随申办核实，签约前先与现住运营方确认退租时点。';
   const dot = $("tabChangeDot");
   if (state.changes.agg.total > 0) { dot.textContent = state.changes.agg.total; dot.classList.remove("hidden"); }
   else { dot.classList.add("hidden"); }
@@ -1482,22 +1642,98 @@ function renderChanges() {
 }
 
 /* ---------- 渲染：首发预告 / 运营机构 / 趋势 / 评论 ---------- */
+function dateSortKey(str) {
+  const s = String(str || "").trim();
+  let m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(s);
+  if (m) return Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]);
+  m = /(\d{4})\D+(\d{1,2})/.exec(s);
+  if (m) return Number(m[1]) * 10000 + Number(m[2]) * 100;
+  return 0;
+}
+function isNoticeRecent7(n) {
+  if (!n || !n.first_seen) return false;
+  const t = parseTsMs(n.first_seen);
+  if (t === null) return false;
+  const diff = Date.now() - t;
+  return diff <= 7 * 86400000 && diff >= -3600000;
+}
+function noticeDistrict(n) {
+  if (n.pid && state.projects[String(n.pid)]) {
+    const d = state.projects[String(n.pid)].projectDistrict || "";
+    if (d) return d;
+  }
+  const addr = String(n.projectAddress || "") + " " + String(n.projectName || "");
+  const ds = ["浦东新区", "黄浦区", "徐汇区", "长宁区", "静安区", "普陀区", "虹口区", "杨浦区", "闵行区", "宝山区", "嘉定区", "金山区", "松江区", "青浦区", "奉贤区", "崇明区"];
+  for (let i = 0; i < ds.length; i++) { if (addr.indexOf(ds[i]) >= 0) return ds[i]; }
+  return "";
+}
+function planProximityBadge(n) {
+  const k = dateSortKey(n.planSupplyDate);
+  if (k < 20200101) return "";
+  const y = Math.floor(k / 10000), m = Math.floor(k % 10000 / 100), d = k % 100;
+  const now = new Date();
+  const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const diffDays = Math.round((new Date(y, m - 1, d).getTime() - today0) / 86400000);
+  if (diffDays >= 0 && diffDays <= 14) return ' <span class="badge warn">供应日临近</span>';
+  if (diffDays < 0 && n.status !== "运营") return ' <span class="badge" style="border-color:#d4380d;color:#d4380d">已过计划供应日·或已开盘</span>';
+  return "";
+}
+function noticeStats() {
+  const ex = state.extras || {};
+  const all = ex.notices || [];
+  let recent = 0, nearPlan = 0;
+  all.forEach(function (n) {
+    if (isNoticeRecent7(n)) recent++;
+    if (planProximityBadge(n).indexOf("供应日临近") >= 0) nearPlan++;
+  });
+  return { total: all.length, recent: recent, nearPlan: nearPlan };
+}
 function renderNotices() {
   const ex = state.extras || {};
+  const pref = deepMerge(DEFAULT_PREFERENCES, (state.profile && state.profile.preferences) || {});
+  const excl = pref.exclude_districts || [];
   const q = ($("lQ") && $("lQ").value || "").trim().toLowerCase();
   const onlyNew = $("lOnlyNew") ? $("lOnlyNew").checked : true;
+  const recentOnly = $("lRecent7") ? $("lRecent7").checked : false;
+  const noExclude = $("lNoExclude") ? $("lNoExclude").checked : true;
   let list = (ex.notices || []).slice();
   if (onlyNew) list = list.filter(function (n) { return n.status === "待供应" || n.status === "在建" || n.status === "供应预告" || !n.status; });
+  if (recentOnly) list = list.filter(isNoticeRecent7);
+  if (noExclude && excl.length) list = list.filter(function (n) { const d = noticeDistrict(n); return !d || excl.indexOf(d) < 0; });
   if (q) list = list.filter(function (n) {
     return [n.projectName, n.projectAddress, n.layout, n.planSupplyDate, n.status].join(" ").toLowerCase().indexOf(q) >= 0;
   });
   const seen = {};
   list = list.filter(function (n) {
-    const k = (n.projectName || "") + "|" + (n.planSupplyDate || "");
+    const k = (n.projectName || "") + "|" + (n.planSupplyDate || "") + "|" + (n.noticeId || "");
     if (seen[k]) return false;
     seen[k] = 1; return true;
   });
-  list.sort(function (a, b) { return String(b.planSupplyDate || "").localeCompare(String(a.planSupplyDate || "")); });
+  // 分组排序：0 近7天新发现 → 1 随申办原生预告（noticeId 越大越新）→ 2 运营机构预告（发布日期倒序）
+  const grp = function (n) { return isNoticeRecent7(n) ? 0 : (n.source === "ssb_notice" ? 1 : 2); };
+  list.sort(function (a, b) {
+    const ga = grp(a), gb = grp(b);
+    if (ga !== gb) return ga - gb;
+    if (ga === 0) {
+      return String(b.first_seen || "").localeCompare(String(a.first_seen || "")) ||
+        (Number(b.noticeId || 0) - Number(a.noticeId || 0)) || (dateSortKey(b.publishDate) - dateSortKey(a.publishDate));
+    }
+    if (ga === 1) {
+      return (Number(b.noticeId || 0) - Number(a.noticeId || 0)) || (dateSortKey(b.planSupplyDate) - dateSortKey(a.planSupplyDate));
+    }
+    return (dateSortKey(b.publishDate) - dateSortKey(a.publishDate)) || (dateSortKey(b.planSupplyDate) - dateSortKey(a.planSupplyDate));
+  });
+  const st = noticeStats();
+  if ($("noticeSummary")) {
+    let shtml = '全站预告共 <b>' + st.total + '</b> 条 · 近 7 天新发现 <b>' + st.recent + '</b> 条 · 14 天内计划供应 <b>' + st.nearPlan + '</b> 条 · 当前筛选显示 <b>' + list.length + '</b> 条（数据源：随申办 getNotice ＋ 运营机构待供应/在建）';
+    if (ex.ssb_status && ex.ssb_status !== "ok") {
+      const lbl = String(ex.ssb_status_label || "");
+      const rawSt = String(ex.ssb_status || "") + " " + lbl;
+      const cm = /cache@[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9]{2}:[0-9]{2})?/.exec(rawSt);
+      shtml += '<br><span class="err">提示：随申办原生预告当前使用降级缓存' + (cm ? '（缓存时间 ' + esc(cm[0].slice(6)) + '）' : '') + '，更新 SSB_COOKIE 后恢复原生实时刷新；运营机构待供应/在建预告持续实时更新，不受 Cookie 影响。</span>';
+    }
+    $("noticeSummary").innerHTML = shtml;
+  }
   $("noticeCount").textContent = String(list.length);
   const dotN = $("tabLaunchDot");
   if (dotN) { dotN.textContent = String(list.length); dotN.classList.toggle("hidden", !list.length); }
@@ -1508,23 +1744,29 @@ function renderNotices() {
     const nurl = n.url || (n.pid ? SSB_PROJECT_URL(n.pid) : SSB_NOTICE_LIST_URL);
     const act = hasDetail ? (isSsb ? "detail" : "pd-detail") : "notice-link";
     const badge = n.status ? '<span class="badge ' + (n.status === "待供应" ? "warn" : "info") + '">' + esc(n.status) + "</span>" : '<span class="badge info">供应预告</span>';
+    const freshBadge = isNoticeRecent7(n) ? ' <span class="badge solid" style="background:#d4380d;color:#fff" title="首次发现时间：' + esc(n.first_seen) + '">🆕 新发现</span>' : "";
+    const planKey = dateSortKey(n.planSupplyDate);
+    const validPlan = planKey >= 20200101 ? (String(planKey).slice(0, 4) + "-" + String(planKey).slice(4, 6) + "-" + String(planKey).slice(6, 8)) : (n.planSupplyDate || "");
+    const nd = noticeDistrict(n);
     const intro = String(n.introduction || "").replace(/\s+/g, " ").trim();
     const hint = hasDetail ? "点击卡片看详情" : "未匹配到独立详情页 · 点击卡片或右侧链接去官方页";
     return '<div class="notice-card" data-act="' + act + '" data-pid="' + esc(n.pid || "") + '" data-url="' + esc(nurl) + '">' +
-      '<div class="row" style="flex-wrap:wrap;align-items:center"><b>' + esc(n.projectName || "未标注") + "</b>" + badge +
-      (n.planSupplyDate ? '<span class="badge">计划供应 ' + esc(n.planSupplyDate) + "</span>" : "") +
-      (n.publishDate ? '<span class="note">发布 ' + esc(n.publishDate) + "</span>" : "") +
+      '<div class="row" style="flex-wrap:wrap;align-items:center">' + freshBadge + "<b>" + esc(n.projectName || "未标注") + "</b>" + badge + planProximityBadge(n) +
+      (validPlan ? '<span class="badge">计划供应 ' + esc(validPlan) + "</span>" : "") +
+      (nd ? '<span class="badge">' + esc(nd) + "</span>" : "") +
+      (n.publishDate ? '<span class="note">发布 ' + esc(n.publishDate) + "</span>" : (n.noticeId ? '<span class="note">公告号 ' + esc(String(n.noticeId)) + "</span>" : "")) +
       '<span class="note">' + esc(hint) + '</span>' +
       (hasDetail ? '<a class="btn" href="' + esc(nurl) + '" target="_blank" rel="noopener">官方原文 ↗</a>'
                  : '<a class="btn primary" href="' + esc(nurl) + '" target="_blank" rel="noopener">去官方预告页 ↗</a>') +
       "</div>" +
+      (n.change_note ? '<div class="note" style="color:#d4380d;margin-top:4px">🔔 ' + esc(n.change_note) + "</div>" : "") +
       '<div class="note">' + esc(n.projectAddress || "") + (n.layout ? " ｜ " + esc(n.layout) : "") +
       (n.planRentLevel ? " ｜ 租金 " + esc(String(n.planRentLevel).slice(0, 120)) : "") +
       (n.contact ? " ｜ 电话 " + esc(n.contact) : "") + "</div>" +
       ((n.orgName || n.projectTarget) ? '<div class="note">' + (n.orgName ? "出租单位：" + esc(n.orgName) : "") + (n.projectTarget ? (n.orgName ? " ｜ " : "") + "面向：" + esc(n.projectTarget) : "") + "</div>" : "") +
       (intro ? '<div class="note" title="' + esc(intro) + '">' + esc(intro.slice(0, 160)) + (intro.length > 160 ? "…" : "") + "</div>" : "") +
       "</div>";
-  }).join("") : '<div class="note">当前筛选下暂无预告。取消「只看待供应/在建」可查看全部供应公告。</div>';
+  }).join("") : '<div class="note">当前筛选下暂无预告。可取消「只看近 7 天新发现」或调整筛选条件查看全部供应公告。</div>';
 }
 function renderPdList() {
   const list = (state.extras.pd_projects || []).slice();
@@ -1617,6 +1859,10 @@ function renderSettings() {
   $("pfTier1").value = pref.tier1_max_min;
   $("pfTier2").value = pref.tier2_max_min;
   $("pfTier3").value = pref.tier3_max_min;
+  $("pfTier1Km").value = pref.tier1_max_km || 20;
+  $("pfTier2Km").value = pref.tier2_max_km || 30;
+  $("pfTier3Km").value = pref.tier3_max_km || 40;
+  $("pfCommuteMetric").value = pref.commute_metric || "time";
   $("pfExcludeDistricts").value = (pref.exclude_districts || []).join(",");
   $("pfGateArea").checked = gates.area !== false;
   $("pfGateRent").checked = gates.rent !== false;
@@ -1625,9 +1871,13 @@ function renderSettings() {
   $("pfBigTwoExempt").checked = pref.big_two_exempt !== false;
   $("pfBigTwoMin").value = pref.big_two_min_area || 100;
   const cache = s.commute_cache || {};
+  const amN = Object.keys(activeDriveMap(cache, "am")).length, pmN = Object.keys(activeDriveMap(cache, "pm")).length, flN = Object.keys(activeDriveMap(cache, "flat")).length;
+  const amM = cache.meta_am || {}, pmM = cache.meta_pm || {}, flM = cache.meta_flat || {};
   $("amapMask").innerHTML = "当前 Key：" + esc(maskKey(s.amap_web_key)) + " ｜ 存储位置：" + (isCloudMode() ? "你的云账号 settings（按账号隔离）" : "当前浏览器本机 localStorage") +
-    " ｜ 算路时段：" + esc(cache.period || "未标注") + " · " + esc(cache.calc_date ? cache.calc_date + " " : "") + esc(cache.at || s.commute_date || "未算") +
-    (s.commute_stale ? "（缓存待更新）" : "") + " ｜ 已算驾车项目：" + Object.keys(cache.drive2 || {}).length + " ｜ 工作地坐标：" + esc((cache.dest && cache.dest.loc) || "未定位");
+    " ｜ 工作地坐标：" + esc((cache.dest && cache.dest.loc) || "未定位") + "<br>" +
+    "缓存分布：早高峰 <b>" + amN + "</b> 个（" + esc(amM.calc_date ? amM.calc_date + " " : "") + esc(amM.at || "未算") + "）｜" +
+    "晚高峰 <b>" + pmN + "</b> 个（" + esc(pmM.calc_date ? pmM.calc_date + " " : "") + esc(pmM.at || "未算") + "）｜" +
+    "平峰 <b>" + flN + "</b> 个（" + esc(flM.at || "未算") + "）" + (s.commute_stale ? ' ｜ <span class="err">部分缓存待更新</span>' : "");
 
   // 房龄台账：个人核实覆盖同项目公共基线后合并展示，删除仅限个人记录
   const ownList = state.customBuildYears || [];
@@ -1929,6 +2179,8 @@ function bindEvents() {
     b.onclick = function () { state.recMode = b.getAttribute("data-rec"); renderRec(); };
   });
   $("recSort").onchange = function () { state.recSort = this.value; renderRec(); };
+  $("commuteMetricSel").onchange = function () { setCommuteView({ metric: this.value }); };
+  $("commuteBucketSel").onchange = function () { setCommuteView({ bucket: this.value }); };
 
   ["sQ", "sDistrict", "sBed", "sMinArea", "sAreaRule", "sMaxRent", "sAvail", "sSort"].forEach(function (id) {
     $(id).oninput = renderSearch; $(id).onchange = renderSearch;
@@ -1948,7 +2200,9 @@ function bindEvents() {
   $("chgAvailOnly").onchange = renderChanges;
   $("lQ").oninput = renderNotices;
   $("lOnlyNew").onchange = renderNotices;
-  $("lReset").onclick = function () { $("lQ").value = ""; $("lOnlyNew").checked = true; renderNotices(); };
+  $("lRecent7").onchange = renderNotices;
+  $("lNoExclude").onchange = renderNotices;
+  $("lReset").onclick = function () { $("lQ").value = ""; $("lOnlyNew").checked = true; $("lRecent7").checked = false; $("lNoExclude").checked = true; renderNotices(); };
 
   // 档案切换与新增：云端写云表 / 本机写 localStorage（统一用字符串 id 比较，兼容本机字符串 ID）
   $("btnActivateProfile").onclick = async function () {
@@ -2016,6 +2270,8 @@ function bindEvents() {
   function readPrefForm() {
     const t1 = Number($("pfTier1").value || 0), t2 = Number($("pfTier2").value || 0), t3 = Number($("pfTier3").value || 0);
     if (!(t1 > 0 && t2 > t1 && t3 > t2)) throw new Error("通勤三档分钟数需递增（如 40 / 60 / 80）");
+    const k1 = Number($("pfTier1Km").value || 0), k2 = Number($("pfTier2Km").value || 0), k3 = Number($("pfTier3Km").value || 0);
+    if (!(k1 > 0 && k2 > k1 && k3 > k2)) throw new Error("通勤三档公里数需递增（如 20 / 30 / 40）");
     const minArea = Number($("pfMinArea").value || 0);
     if (!(minArea >= 0)) throw new Error("建筑面积下限需为非负数字");
     const bigMin = Number($("pfBigTwoMin").value || 100);
@@ -2031,6 +2287,8 @@ function bindEvents() {
       big_two_min_area: bigMin,
       exclude_districts: districts,
       tier1_max_min: t1, tier2_max_min: t2, tier3_max_min: t3,
+      tier1_max_km: k1, tier2_max_km: k2, tier3_max_km: k3,
+      commute_metric: $("pfCommuteMetric").value || "time",
       gate_toggles: { area: $("pfGateArea").checked, rent: $("pfGateRent").checked, age: $("pfGateAge").checked }
     };
   }
@@ -2062,6 +2320,10 @@ function bindEvents() {
     btn.disabled = false; btn.textContent = "保存并重算";
     if (saveErr) { pMsg("保存失败：" + (saveErr.message || saveErr), true); return; }
     state.profile = normalizeProfileRow(saved);
+    if (state.profile.preferences && state.profile.preferences.commute_metric) {
+      state.commuteView.metric = state.profile.preferences.commute_metric;
+      try { localStorage.setItem(LS_COMMUTE_VIEW, JSON.stringify({ metric: state.commuteView.metric, bucket: state.commuteView.bucket })); } catch (e) {}
+    }
     const idx = state.profiles.findIndex(function (p) { return String(p.id) === String(state.profile.id); });
     if (idx >= 0) state.profiles[idx] = state.profile;
     if (!isCloudMode()) saveAnonProfiles();
@@ -2110,12 +2372,17 @@ function bindEvents() {
     } catch (e) { $("keyMsg").textContent = e.message; }
   };
   $("btnResetCommute").onclick = async function () {
-    const cache = deepMerge({ geo: {}, dest: {}, drive: {}, drive2: {} }, (state.settings && state.settings.commute_cache) || {});
+    if (!confirm("确定清空全部早高峰 / 晚高峰 / 平峰驾车缓存吗？（高德 Key 保留）")) return;
+    const cache = deepMerge({ geo: {}, dest: {}, drive: {}, drive2: {}, drive_am: {}, drive_pm: {}, drive_flat: {} }, (state.settings && state.settings.commute_cache) || {});
     cache.drive2 = {};
+    cache.drive_am = {};
+    cache.drive_pm = {};
+    cache.drive_flat = {};
+    cache.meta_am = {}; cache.meta_pm = {}; cache.meta_flat = {};
     const err = await saveSettingsPatch({ commute_cache: cache, commute_stale: true });
     if (err) { $("keyMsg").textContent = err.message; return; }
-    $("keyMsg").textContent = "已清空驾车缓存（" + (isCloudMode() ? "云账号" : "本机") + "），点「试算并重算通勤」重新计算（建议工作日 07:30–09:30 早高峰执行；会消耗高德配额）。";
-    evaluateAll(); renderAll();
+    $("keyMsg").textContent = "已清空全部时段驾车缓存（" + (isCloudMode() ? "云账号" : "本机") + "）。早高峰 07:30–09:30、晚高峰 17:00–19:30、其余时段算平峰，各自独立写入不互相覆盖。";
+    evaluateAll(); computeChanges(); renderAll();
   };
   $("btnClearKey").onclick = async function () {
     const err = await saveSettingsPatch({ amap_web_key: "", commute_stale: true });
@@ -2237,6 +2504,7 @@ function bindEvents() {
     if (act === "close-detail") { closeDetail(); return; }
     if (act === "close-login") { closeLoginModal(); return; }
     if (act === "recalc-commute") { e.preventDefault(); recalcCommute(true); return; }
+    if (act === "go-launch") { e.preventDefault(); switchTab("launch"); return; }
     if (act === "del-year") {
       const idStr = String(t.getAttribute("data-id") || "");
       const rec = (state.customBuildYears || []).filter(function (b) { return String(b.id) === idStr; })[0];

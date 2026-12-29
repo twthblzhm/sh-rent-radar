@@ -28,10 +28,11 @@
 - 修改源码后运行 `python merge.py`（或交给 CI 自动执行）生成单文件 `index.html`。`merge.py` 会校验所有 `$("...")` DOM ID 闭合，并在有 `node` 时做 `node --check` 语法检查。
 - 首屏只加载轻量包 `data/web_pack.json`（已剥离项目介绍/配租规则/准入条件长文本与 `files` 数组）+ 若干小 JSON；项目长文本在后台通过 `data/project_texts.json` 异步加载。
 - 所有公开 JSON 请求带 `?v=<timestamp>` + `cache: 'no-cache'`，规避 GitHub Pages CDN 默认缓存导致的延迟。
+- **随申办外链 SSO 桥接**：所有 `zwdt.sh.gov.cn` 详情链接统一经 `ssbOpenUrl` 包装为一网通办登录页 `login.jsp?redirect_uri=` → 官方门户同款桥接接口 `/smzy/shspace/loginsso/in?callback=<目标详情地址>`。原因是官方登录回跳默认用 POST 断言，静态 H5 页面不接受 POST 会返回 nginx 405；桥接接口接收 POST 后以 GET 302 落回带 `projectId` 的详情地址。
 
 ## 定时采集（口径）
 
-- 定时：北京时间**每小时 :23**（`cron: "23 * * * *"`，仍每小时一次，错开整点后拥堵分钟）。
+- 定时：北京时间**每小时 :23**（`cron: "23 * * * *"`，仍每小时一次，错开整点后拥堵分钟）。Collect 失败自动间隔 30s 重试 1 次（应对上游 SSL 偶发超时）。
 - 运行命令：`python -u lease_collector.py --once --smart --comments-fast --photos --workers 4 --skip-db-rows`。
 - **首页安全护栏**：仅当 `logged_in is True` 且首页解析出随申办项目数 **≥800** 才继续；否则写 `status/ci_status.json`（`status: "aborted_guard"`，含中文 `guard_message`）并以退出码 **2** 中止，不写快照、不更新原生基线、不部署。
 - **数据时间如实标注**：可租/轮候来自 lease `/api/doortypes` 明细（`rentFlatNum`/`turnPersonNum`/`onlineFlatNum`），只有本轮新拉的项目 `live_at` 才是本轮时间；复用缓存项目卡片显示「拉取于 HH:MM」上次实际拉取时间，不再统一显示「实时」。

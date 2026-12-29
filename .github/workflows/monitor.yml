@@ -89,7 +89,7 @@ jobs:
           cp housing-radar-web/data/last_full.json status/last_full.json 2>/dev/null || true
           git config user.name "rent-radar-bot"
           git config user.email "rent-radar-bot@users.noreply.github.com"
-          git add -A -- housing-radar-web/data/photos status
+          git add -A -- housing-radar-web/data/photos housing-radar-web/data/ssb_notices_cache.json housing-radar-web/data/comments.json status
           if ! git diff --cached --quiet; then
             git commit -m "auto: photos/status [skip ci]"
             git push origin HEAD:main || true

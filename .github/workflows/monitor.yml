@@ -61,7 +61,14 @@ jobs:
         working-directory: housing-radar-web
         run: |
           set -o pipefail
-          python -u lease_collector.py --once --smart --comments-fast --photos --workers 4 --skip-db-rows 2>&1 | tee /tmp/collect.log
+          for attempt in 1 2; do
+            if python -u lease_collector.py --once --smart --comments-fast --photos --workers 4 --skip-db-rows 2>&1 | tee /tmp/collect.log; then
+              break
+            fi
+            if [ "$attempt" = "2" ]; then exit 1; fi
+            echo "Collect attempt $attempt failed (possible transient upstream SSL/network timeout), retrying in 30s..."
+            sleep 30
+          done
 
       - name: Write CI status
         if: always()

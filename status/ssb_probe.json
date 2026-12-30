@@ -1,20 +1,18 @@
 {
- "checked_at_bj": "2026-12-30 12:18:07",
- "cookie_len": 257,
- "cookie_names": [
-  "SESSION",
-  "SESSION",
-  "WT-group10-3",
-  "_bl_uid",
-  "WT-group10",
-  "shspace_auth_token"
- ],
- "pushplus_secret_present": false,
- "raw_getNotice": {
-  "http_status": 200,
-  "final_url": "https://zwdt.sh.gov.cn/smzy/shspacelife/bzf/getNotice",
-  "body_head": "{\"code\":\"10000\",\"url\":\"https://zwdtuser.sh.gov.cn/uc/login/login.jsp\"}"
+ "checked_at_bj": "2026-12-30 12:23:10",
+ "variants": {
+  "keep_last": {
+   "http_status": 200,
+   "code": "10000",
+   "has_data": false,
+   "message": "https://zwdtuser.sh.gov.cn/uc/login/login.jsp"
+  },
+  "keep_first": {
+   "http_status": 200,
+   "code": "10000",
+   "has_data": false,
+   "message": "https://zwdtuser.sh.gov.cn/uc/login/login.jsp"
+  }
  },
- "list_ok": false,
- "list_error": "RuntimeError: 随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE）"
+ "pushplus_secret_present": false
 }

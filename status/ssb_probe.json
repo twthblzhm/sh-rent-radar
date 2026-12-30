@@ -1,5 +1,5 @@
 {
- "checked_at_bj": "2026-12-30 12:23:10",
+ "checked_at_bj": "2026-12-30 12:32:30",
  "variants": {
   "keep_last": {
    "http_status": 200,
@@ -9,9 +9,11 @@
   },
   "keep_first": {
    "http_status": 200,
-   "code": "10000",
-   "has_data": false,
-   "message": "https://zwdtuser.sh.gov.cn/uc/login/login.jsp"
+   "code": "200",
+   "has_data": true,
+   "message": "",
+   "notice_results_count": 0,
+   "fetch_list_count": 984
   }
  },
  "pushplus_secret_present": false

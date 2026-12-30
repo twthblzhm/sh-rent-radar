@@ -1,0 +1,2 @@
+[notify:pushplus] ok=False detail={"code":905,"data":"未实名认证用户无法发送消息。实名地址：https://verify.pushplus.plus","msg":"账户未进行实名认证"}
+test push failed on all channels; state NOT saved, will retry next run

@@ -1,2 +1,0 @@
-[notify:serverchan] ok=True detail={"code":0,"message":"","data":{"pushid":"79251253","readkey":"SCTJvGHP7AW7Bq1","channel":"9","error":"SUCCESS","errno":0}}
-notify initialized after successful test push; channels=['serverchan']

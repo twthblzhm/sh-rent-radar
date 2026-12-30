@@ -1,5 +1,7 @@
 name: rent-radar-monitor
 
+# trigger-ssb-cookie-check: 2026-12-30 11:58 CST
+
 on:
   schedule:
     # 每小时第 23 分钟触发（UTC；北京时间每小时 :23）。频率仍为每小时一次；错开 :00/:07 拥堵分钟。

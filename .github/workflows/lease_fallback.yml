@@ -1,0 +1,135 @@
+name: rent-radar-fallback
+
+# 主采集 lease.tfworks.cn 失败后的轻量兜底：冻结最后完整发布包，
+# 仅实时刷新随申办预告/状态并重新部署 Pages；不跑 lease 登录与户型抓取。
+on:
+  workflow_run:
+    workflows: ["rent-radar-monitor"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: rent-radar-fallback
+  cancel-in-progress: true
+
+jobs:
+  frozen-refresh:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: "1"
+      SSB_COOKIE: ${{ secrets.SSB_COOKIE }}
+      PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+      PUSHPLUS_TOPIC: ${{ secrets.PUSHPLUS_TOPIC }}
+      FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+      FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
+      WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+      WXPUSHER_TOKEN: ${{ secrets.WXPUSHER_TOKEN }}
+      WXPUSHER_UID: ${{ secrets.WXPUSHER_UID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download last published snapshot
+        run: |
+          set -e
+          mkdir -p housing-radar-web/data publish/data
+          base="https://twthblzhm.github.io/sh-rent-radar/data"
+          t=$(date +%s)
+          for f in web_pack.json project_texts.json delta_prev.json extras.json photo_index.json build_baseline.json last_run.json ci_status.json; do
+            curl -fsSL --retry 3 --max-time 60 -o "housing-radar-web/data/$f" "$base/$f?t=$t" || echo "miss $f"
+          done
+          python3 - <<'PY'
+          import json, sys
+          try:
+              wp = json.load(open("housing-radar-web/data/web_pack.json", encoding="utf-8"))
+          except Exception as exc:
+              sys.exit("frozen web_pack missing/invalid: %s" % exc)
+          n = len(wp.get("projects") or wp.get("items") or [])
+          print("frozen projects:", n)
+          if n < 500:
+              sys.exit("frozen snapshot too small (%d), abort fallback" % n)
+          PY
+
+      - name: Refresh SSB notices and degraded status
+        working-directory: housing-radar-web
+        run: python3 ssb_notices_refresh.py
+
+      - name: Enrich notice/first-seen signals
+        working-directory: housing-radar-web
+        run: python3 post_export_signals.py
+
+      - name: Persist status back to main
+        run: |
+          set -e
+          mkdir -p status
+          cp housing-radar-web/data/ci_status.json status/ci_status.json
+          cp housing-radar-web/data/last_run.json status/last_run.json 2>/dev/null || true
+          git config user.name "rent-radar-bot"
+          git config user.email "rent-radar-bot@users.noreply.github.com"
+          git add status housing-radar-web/data/ssb_notices_cache.json
+          if ! git diff --cached --quiet; then
+            git commit -m "auto: degraded frozen+ssb fallback status [skip ci]"
+            git pull --rebase origin main
+            for i in 1 2 3; do
+              if git push origin HEAD:main; then break; fi
+              git pull --rebase origin main
+              if [ "$i" = "3" ]; then exit 1; fi
+            done
+          fi
+
+      - name: Assemble Pages artifact
+        run: |
+          set -e
+          for f in web_pack.json project_texts.json delta_prev.json extras.json photo_index.json build_baseline.json last_run.json ci_status.json; do
+            [ -f "housing-radar-web/data/$f" ] && cp "housing-radar-web/data/$f" "publish/data/$f"
+          done
+          if [ -d housing-radar-web/data/photos ]; then cp -r housing-radar-web/data/photos publish/data/photos; fi
+          cp housing-radar-web/index.html publish/index.html
+          touch publish/.nojekyll
+          ls -lh publish/data/*.json | tail -10
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: publish
+          retention-days: 1
+
+      - name: Wait for Pages artifact metadata
+        run: sleep 15
+
+      - name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4
+
+      - name: Push alerts after deploy (best-effort)
+        if: success()
+        continue-on-error: true
+        working-directory: housing-radar-web
+        run: |
+          python3 notify_update.py || true
+          cd ..
+          if [ -n "$(git status --porcelain -- status/notify_state.json)" ]; then
+            git config user.name "rent-radar-bot"
+            git config user.email "rent-radar-bot@users.noreply.github.com"
+            git add status/notify_state.json
+            git commit -m "auto: notify state [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main || true
+          fi

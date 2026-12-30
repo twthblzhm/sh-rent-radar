@@ -1,20 +1,57 @@
 {
- "checked_at_bj": "2026-12-30 12:32:30",
- "variants": {
-  "keep_last": {
-   "http_status": 200,
-   "code": "10000",
-   "has_data": false,
-   "message": "https://zwdtuser.sh.gov.cn/uc/login/login.jsp"
-  },
-  "keep_first": {
-   "http_status": 200,
-   "code": "200",
-   "has_data": true,
-   "message": "",
-   "notice_results_count": 0,
-   "fetch_list_count": 984
-  }
+ "checked_at_bj": "2026-12-30 12:34:38",
+ "cookie_names": [
+  "SESSION",
+  "SESSION",
+  "WT-group10-3",
+  "_bl_uid",
+  "WT-group10"
+ ],
+ "as_is_duplicates": {
+  "notices_ok": true,
+  "notice_count": 3,
+  "sample": [
+   {
+    "noticeId": "672",
+    "name": "映江名邸",
+    "plan": "2026-12-15"
+   },
+   {
+    "noticeId": "706",
+    "name": "盛青云海苑（二期）",
+    "plan": "2026-12-01"
+   },
+   {
+    "noticeId": "684",
+    "name": "中铁尚都",
+    "plan": "2026-10-29"
+   }
+  ],
+  "list_ok": true,
+  "list_count": 984
+ },
+ "dedup_keep_first": {
+  "notices_ok": true,
+  "notice_count": 3,
+  "sample": [
+   {
+    "noticeId": "672",
+    "name": "映江名邸",
+    "plan": "2026-12-15"
+   },
+   {
+    "noticeId": "706",
+    "name": "盛青云海苑（二期）",
+    "plan": "2026-12-01"
+   },
+   {
+    "noticeId": "684",
+    "name": "中铁尚都",
+    "plan": "2026-10-29"
+   }
+  ],
+  "list_ok": true,
+  "list_count": 984
  },
  "pushplus_secret_present": false
 }

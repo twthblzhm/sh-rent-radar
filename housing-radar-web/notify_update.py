@@ -6,6 +6,7 @@
   - WECOM_WEBHOOK                              企业微信群自定义机器人（markdown）
   - PUSHPLUS_TOKEN (+ 可选 PUSHPLUS_TOPIC)      PushPlus 微信服务通知
   - WXPUSHER_TOKEN + WXPUSHER_UID              WxPusher 微信推送（UID 可逗号分隔多个）
+  - SERVERCHAN_KEY                             Server酱 Turbo 的 SCT SendKey（微信服务号，免费额度）
 
 去重与防轰炸：
   - 首次运行只发一条「通知已接通」测试消息（若配置了渠道）并建立已读基线，不推送存量预告。
@@ -69,6 +70,9 @@ def configured_channels():
     wu = os.environ.get("WXPUSHER_UID", "").strip()
     if wt and wu:
         chans.append("wxpusher")
+    sk = os.environ.get("SERVERCHAN_KEY", "").strip()
+    if sk:
+        chans.append("serverchan")
     return chans
 
 
@@ -125,6 +129,30 @@ def send_to_channel(ch, title, text):
         }
         code, raw = http_post_json("https://wxpusher.zjiecode.com/api/send/message", payload)
         ok = 200 <= code < 300 and ('"code":1000' in raw.replace(" ", ""))
+        return ok, raw[:200]
+
+    if ch == "serverchan":
+        # Server酱 Turbo：POST 表单到 https://sctapi.ftqq.com/<SCT_KEY>.send
+        # 成功响应为 JSON 且业务码 code == 0（注意与 PushPlus 的 200 不同）。
+        key = os.environ["SERVERCHAN_KEY"].strip()
+        form = urllib.parse.urlencode({
+            "title": title[:32],
+            "desp": text.replace("\n", "  \n"),
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://sctapi.ftqq.com/%s.send" % key,
+            data=form,
+            headers={"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            code = resp.getcode()
+            raw = resp.read().decode("utf-8", "ignore")
+        try:
+            biz_ok = json.loads(raw).get("code") == 0
+        except ValueError:
+            biz_ok = '"code":0' in raw.replace(" ", "")
+        ok = 200 <= code < 300 and biz_ok
         return ok, raw[:200]
 
     return False, "unknown channel"

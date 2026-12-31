@@ -2,14 +2,14 @@
  "active": {
   "ssb_auth": {
    "first": "2026-12-31 19:19:31",
-   "count": 1,
+   "count": 2,
    "alerts_sent": 0,
    "next_alert_at": 3,
-   "last": "2026-12-31 19:19:31",
+   "last": "2026-12-31 20:11:45",
    "title_label": "Cookie失效"
   }
  },
- "updated_at": "2026-12-31 19:19:31",
+ "updated_at": "2026-12-31 20:11:45",
  "pending_recovery": {},
  "prev_keys": [
   "ssb_auth"

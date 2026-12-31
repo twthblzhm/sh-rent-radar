@@ -201,6 +201,22 @@
         <div id="noticeSummary" class="note" style="margin:6px 0"></div>
         <div id="noticeList"></div>
       </div>
+      <div class="card" id="govWebCard">
+        <h2>官方网页补充源 · 免 Cookie 渠道 <span id="wsBadge" class="badge info">0</span></h2>
+        <p class="note">来源为<strong>市房管局官网与区政府官网公开页面 / 上海政府官方统一检索</strong>，<strong>不依赖随申办 Cookie</strong>。分两部分：<br>
+          ① <b>政府官网保租房线索与官方清单</b>：可能是先于随申办上架的报道，附原文摘录供核实；只有同一分句明确写出“二房/两房面积 + 元/月租金”且达硬门槛（非闵行、≥60㎡、≤7000 元，≥100㎡ 豁免）才标“符合二房门槛”，近 30 天新发且符合条件的才进 Server酱 推送（首轮存量只建基线不推）。<br>
+          ② <b>市筹公租房月度官方表</b>：属市筹公租房（公积金等）月度轮候表，<b>不是保租房实时可租库存</b>；表内只给平均单价，二房月租为“原文面积×平均单价”折算参考（非一房一价挂牌价），默认只展示不推送。申请市筹需市筹公租房准入资格，可走随申办“公共租赁住房申请审核”或打运营机构电话。</p>
+        <div id="wsSummary" class="note" style="margin:6px 0"></div>
+        <div class="filterbar" style="margin:4px 0 8px">
+          <label class="chk"><input type="checkbox" id="wsOnlyFit"> 只看符合二房门槛的条目（默认展示全部并给符合项打绿标，勾选后按非闵行·面积≥60㎡·≤7000过滤）</label>
+        </div>
+        <h3 style="margin:8px 0 6px;font-size:15px">① 政府官网保租房线索与清单 <span id="wsLeadsBadge" class="badge info">0</span></h3>
+        <div id="wsLeads"></div>
+        <details class="notice-fold" id="wsMonthlyFold" open style="margin-top:10px">
+          <summary id="wsMonthlySummary">② 市筹公租房月度官方表</summary>
+          <div id="wsMonthly"></div>
+        </details>
+      </div>
       <div class="card">
         <h2>运营机构项目（明珠在线） <span id="pdCount" class="badge">0</span></h2>
         <p class="note">独立渠道，含分年阶梯租金、预售套数、板块与实景/户型图；点击卡片看详情与图片。</p>

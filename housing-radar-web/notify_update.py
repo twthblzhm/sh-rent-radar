@@ -28,7 +28,7 @@ import radar_rules as rr  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE)
-STATUS = os.path.join(ROOT, "status")
+STATUS = os.environ.get("RADAR_STATUS_DIR") or os.path.join(ROOT, "status")
 STATE_PATH = os.path.join(STATUS, "notify_state.json")
 SITE_URL = "https://twthblzhm.github.io/sh-rent-radar/"
 
@@ -197,6 +197,8 @@ def main():
             "seen_n": sorted(n.get("key") for n in (cand.get("notices") or []) if n.get("key")),
             "seen_chg": [],
             "seen_opp": sorted(o.get("key") for o in (cand.get("opps") or []) if o.get("key")),
+            "seen_gov": sorted(g.get("key") for g in (cand.get("gov_web") or []) if g.get("key"))[-2000:],
+            "gov_seeded": True,
         }
         if not chans:
             print("no push channels configured yet; skip initialization so first configured run sends test message")
@@ -217,6 +219,19 @@ def main():
 
     notices = cand.get("notices") or []
     opps = cand.get("opps") or []
+    gov_cands = list(cand.get("gov_web") or [])
+    seen_gov = set(state.get("seen_gov") or [])
+    if not state.get("gov_seeded"):
+        # 政府官网线索功能首次上线：只把当批存量建为已读基线（不推送历史旧闻），下轮起只推新出现的
+        seen_gov.update(g.get("key") for g in gov_cands if g.get("key"))
+        state = dict(state)
+        state["seen_gov"] = sorted(seen_gov)[-2000:]
+        state["gov_seeded"] = True
+        save_json(STATE_PATH, state)
+        print("gov_web baseline seeded (%d existing items marked seen, not pushed)" % len(gov_cands))
+        new_gov = []
+    else:
+        new_gov = [g for g in gov_cands if g.get("key") and g["key"] not in seen_gov]
 
     new_notices = []
     chg_notices = []
@@ -264,7 +279,7 @@ def main():
     agg_list = list(proj_agg.values())
     agg_list.sort(key=lambda x: -sum(a for _, a, _, _, _, _, _ in x["items"]))
 
-    if cooldown_skip_keys and not (new_notices or chg_notices or agg_list):
+    if cooldown_skip_keys and not (new_notices or chg_notices or agg_list or new_gov):
         seen_opp.update(cooldown_skip_keys)
         new_state = dict(state or {})
         new_state["seen_opp"] = sorted(seen_opp)[-6000:]
@@ -273,7 +288,7 @@ def main():
         print("merged %d same-project opp items within 24h cooldown" % len(cooldown_skip_keys))
         return 0
 
-    if not new_notices and not chg_notices and not agg_list:
+    if not new_notices and not chg_notices and not agg_list and not new_gov:
         print("no new alerts to push")
         # 仍保留已读集合的上限裁剪，不改动 initialized 状态
         return 0
@@ -285,6 +300,8 @@ def main():
         title_parts.append("变更 %d" % len(chg_notices))
     if agg_list:
         title_parts.append("二房捡漏 %d 项目" % len(agg_list))
+    if new_gov:
+        title_parts.append("官网线索 %d" % len(new_gov))
     title = "【换房雷达】" + " · ".join(title_parts) if title_parts else "【换房雷达】上新提醒"
 
     ssb_ns = [n for n in new_notices if n.get("source") == "ssb_notice"]
@@ -337,6 +354,20 @@ def main():
             lines.append("· %s（%s）%s%s%s%s\n  %s" % (
                 n.get("name"), n.get("status") or "预供应", bed2_s, price_s, tel_s,
                 ("\n  地址：" + n["addr"]) if n.get("addr") else "", n.get("url") or SITE_URL))
+    if new_gov:
+        def _fmt_rng(lo, hi, unit):
+            if isinstance(lo, (int, float)) and isinstance(hi, (int, float)):
+                return ("%g–%g" % (lo, hi)) + unit if lo != hi else ("%g" % lo) + unit
+            if isinstance(lo, (int, float)):
+                return ("%g起" % lo) + unit
+            return "未标"
+        lines.append("\n🌐 政府官网保租房新线索（非随申办网页源·原文二房达门槛，待电话核实是否仍开放）：")
+        for g in new_gov[:4]:
+            tel_s = (" 电话：" + "/".join(g.get("tels") or [])[:40]) if g.get("tels") else ""
+            lines.append("· %s（%s，%s发布）\n  原文面积 %s｜原文租金 ¥%s/月%s\n  %s" % (
+                g.get("name") or g.get("title") or "官网线索", g.get("district") or "上海",
+                (g.get("publish_date") or "")[5:], _fmt_rng(g.get("area_low"), g.get("area_high"), "㎡"),
+                _fmt_rng(g.get("rent_low"), g.get("rent_high"), ""), tel_s, g.get("url") or SITE_URL))
     lines.append("\n完整筛选与通勤口径：%s" % SITE_URL)
     text = "\n".join(lines)
 
@@ -360,10 +391,14 @@ def main():
         for item in agg_list:
             seen_opp.update(item.get("keys") or [])
         seen_opp.update(cooldown_skip_keys)
+        for g in new_gov:
+            seen_gov.add(g["key"])
         new_state = dict(state or {})
         new_state["seen_n"] = sorted(seen_n)[-4000:]
         new_state["seen_chg"] = sorted(seen_chg)[-2000:]
         new_state["seen_opp"] = sorted(seen_opp)[-6000:]
+        new_state["seen_gov"] = sorted(seen_gov)[-2000:]
+        new_state["gov_seeded"] = True
         new_state["opp_proj_last"] = opp_proj_last
         new_state["last_push_at"] = time.strftime("%Y-%m-%d %H:%M")
         save_json(STATE_PATH, new_state)

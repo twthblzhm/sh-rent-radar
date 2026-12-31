@@ -127,6 +127,12 @@ jobs:
         working-directory: housing-radar-web
         run: python -u post_export_signals.py
 
+      - name: Collect non-SSB official web sources (monthly table + gov site leads)
+        if: success()
+        continue-on-error: true
+        working-directory: housing-radar-web
+        run: python -u web_notice_sources.py
+
       - name: Build single-file site (merge.py)
         if: success()
         working-directory: housing-radar-web

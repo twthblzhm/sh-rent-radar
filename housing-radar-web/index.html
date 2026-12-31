@@ -406,6 +406,22 @@ const publicConfig = {
         <div id="noticeSummary" class="note" style="margin:6px 0"></div>
         <div id="noticeList"></div>
       </div>
+      <div class="card" id="govWebCard">
+        <h2>官方网页补充源 · 免 Cookie 渠道 <span id="wsBadge" class="badge info">0</span></h2>
+        <p class="note">来源为<strong>市房管局官网与区政府官网公开页面 / 上海政府官方统一检索</strong>，<strong>不依赖随申办 Cookie</strong>。分两部分：<br>
+          ① <b>政府官网保租房线索与官方清单</b>：可能是先于随申办上架的报道，附原文摘录供核实；只有同一分句明确写出“二房/两房面积 + 元/月租金”且达硬门槛（非闵行、≥60㎡、≤7000 元，≥100㎡ 豁免）才标“符合二房门槛”，近 30 天新发且符合条件的才进 Server酱 推送（首轮存量只建基线不推）。<br>
+          ② <b>市筹公租房月度官方表</b>：属市筹公租房（公积金等）月度轮候表，<b>不是保租房实时可租库存</b>；表内只给平均单价，二房月租为“原文面积×平均单价”折算参考（非一房一价挂牌价），默认只展示不推送。申请市筹需市筹公租房准入资格，可走随申办“公共租赁住房申请审核”或打运营机构电话。</p>
+        <div id="wsSummary" class="note" style="margin:6px 0"></div>
+        <div class="filterbar" style="margin:4px 0 8px">
+          <label class="chk"><input type="checkbox" id="wsOnlyFit"> 只看符合二房门槛的条目（默认展示全部并给符合项打绿标，勾选后按非闵行·面积≥60㎡·≤7000过滤）</label>
+        </div>
+        <h3 style="margin:8px 0 6px;font-size:15px">① 政府官网保租房线索与清单 <span id="wsLeadsBadge" class="badge info">0</span></h3>
+        <div id="wsLeads"></div>
+        <details class="notice-fold" id="wsMonthlyFold" open style="margin-top:10px">
+          <summary id="wsMonthlySummary">② 市筹公租房月度官方表</summary>
+          <div id="wsMonthly"></div>
+        </details>
+      </div>
       <div class="card">
         <h2>运营机构项目（明珠在线） <span id="pdCount" class="badge">0</span></h2>
         <p class="note">独立渠道，含分年阶梯租金、预售套数、板块与实景/户型图；点击卡片看详情与图片。</p>
@@ -530,7 +546,7 @@ const publicConfig = {
   <button id="lbNext" class="lb-nav" type="button" aria-label="下一张">›</button>
 </div>
 
-<script type="application/json" id="basePack">{"pack_version": 5, "exported_at": "2026-12-31 19:18", "snapshot_at": "2026-12-31 19:18", "source_label": "随申办实时·完整库 v3（登录采集，2026-12-31 19:18）", "projects": 1056, "door_types": 1816, "pd_projects": 70, "photos": 7049, "project_rows": [], "notices": [{"pid": "5386", "noticeId": "672", "projectName": "映江名邸", "projectAddress": "江川东路789弄", "planRentLevel": "2088-3499元", "planSupplyDate": "2026-12-15", "orgName": "上海闵行保障性住房有限公司", "contact": "33280068", "projectTarget": "全市", "introduction": "（1）集中申请时间：2026年12月15日；常态化配租启动时间：2026年12月28日。（2）项目房源总套数112套，一居室64套、二居室48套。\n（3）住房面积认定条件：家庭在本区的人均住房建筑面积低于15平方米,家庭人均住房建筑面积根据本人和配偶、子女拥有产权住房和承租公有住房情况核定。\n（4）项目简介：皆为已装修房源，室内家具配置齐全，家电配有空调、电视机、冰箱、洗衣机等，拎包即可入住。周边交通路网完善，平山路江川东路公交站、江川1路、大零号湾1路、虹桥枢纽4路，5号线江川路地铁站，S4沪金高速、申嘉湖高速迅捷出行。\n (5)联系方式：出租单位33280068。", "status": "供应预告", "source": "ssb_notice", "url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=5386&supplyWay=2&isQingnian=0", "notice_key": "ssb:672", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "5386", "ladder": false}, {"pid": "3877", "noticeId": "706", "projectName": "盛青云海苑（二期）", "projectAddress": "青浦区盈浦街道浦天路65弄", "planRentLevel": "20.52", "planSupplyDate": "2026-12-01", "orgName": "上海盛青房地产发展有限公司", "contact": "021-60292228", "projectTarget": "全市", "introduction": "1）项目房源总数98套，其中一居室4套，二居室12套，三居82套。本批供应房源总数98套，其中一居室4套，二居室12套，三居82套。\n（2）集中受理时间：2026年12月1日至2026年12月1日；\n     常态化配租启动时间：2026年12月2日。\n（3）住房困难认定条件：以在青浦区人均住房小于15平方米确定。家庭人均住房面积根据本人和配偶、子女拥有产权住房和承租公有住房情况核定。\n（4）项目简介：内部精心规划了休闲区域，绿树成荫，环境宜人，设有健身设施、内部食堂，充电车位等。项目地处青浦一镇两街道交接处，毗邻万达茂购物中心，距离吾悦广场3公里路程，距轨交17号线漕盈路站仅3公里。周边道路宽敞，路况良好，崧泽高架可便捷驶入城市主干道，快速通达上海虹桥机场，高铁站等其他区域。项目周边有多所优质学校，涵盖从幼儿园到中学的全年龄段教育。医疗配套完善，从社区卫生服务中心到综合医院等多家医疗机构。\n（5）联系方式：021-60292228", "status": "供应预告", "source": "ssb_notice", "url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=3877&supplyWay=2&isQingnian=0", "notice_key": "ssb:706", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "3877", "ladder": false}, {"pid": "5433", "noticeId": "684", "projectName": "中铁尚都", "projectAddress": "上海市奉贤区新粮路398弄", "planRentLevel": "24.34", "planSupplyDate": "2026-10-29", "orgName": "上海奉贤保障性住房有限公司", "contact": "67188885", "projectTarget": "全市", "introduction": "（1）集中受理时间：2026年 10 月30  日至2026年10 月30 日；常态化配租启动时间：2026年  月  日（2）项目房源总套数73套、一居室套数24套、二居室套数49套、三居室套数0套、宿舍型套（间）数0套。（3）本批供应房源的总套数73套、一居室套数24套、二居室套数49套、三居室套数0套、宿舍型套（间）数0套。”（4）住房困难认定条件：以在奉贤区人均住房小于15平方米确定。（5）项目介绍: 本项目前位于: 上海市奉贤区新粮路398弄，共计73套房源，总建筑面积为4236.88 m²，房源分为两种户型:一室户50.81 m²，共24套；二室户61.37 m²，61.77m²，62.08 m²共49套。(6)联系方式：上海奉贤保障性住房有限公司 67188885。", "status": "供应预告", "source": "ssb_notice", "url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=5433&supplyWay=2&isQingnian=0", "notice_key": "ssb:684", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "5433", "ladder": false}, {"pid": "210", "projectName": "城方·周浦璟煦社区", "planSupplyDate": "2026-06-15", "planRentLevel": "0元/月（首年）549-599元/月（次年）916-999元/月（第三年）", "projectAddress": "满天星路999弄1-19号", "contact": "17701677662", "orgName": "", "status": "在建", "layout": "一室578套", "publishDate": "2026-05-25", "source": "lease_home_pd", "notice_key": "pd:210", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "5155", "ladder": true}, {"pid": "241", "projectName": "浦东民邸·瑞仕半岛璟庭（预供应）", "planSupplyDate": "—", "planRentLevel": "1782-2665（首年）1960-2931（次年）2138-3198（第三年）", "projectAddress": "浦东新区高行镇东高路588弄", "contact": "19121542406", "orgName": "", "status": "待供应", "layout": "一室一厅73套、一室70套、二室一厅35套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:241", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 35, "mirror_pid": "", "ladder": true}, {"pid": "243", "projectName": "浦东民邸·陆家嘴锦绣澜湾（预供应）", "planSupplyDate": "—", "planRentLevel": "1397-1725（首年） 1537-1898（次年） 1677-2070（第三年）", "projectAddress": "浦东新区怡谷路100弄18号", "contact": "18018623393", "orgName": "", "status": "待供应", "layout": "二室一厅32套、一室一厅96套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:243", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 32, "mirror_pid": "", "ladder": true}, {"pid": "216", "projectName": "浦东民邸·海华智源庭", "planSupplyDate": "6月30日", "planRentLevel": "1912~2661（首年）1912~3161（第二年）1912~3661（第三年）", "projectAddress": "莲安东路1179弄6号、桂竹路769弄20号", "contact": "15921800669", "orgName": "", "status": "待供应", "layout": "二室一厅24套、一室84套", "publishDate": "2026-06-23", "source": "lease_home_pd", "notice_key": "pd:216", "first_seen": "", "is_baseline": true, "bed2": 24, "mirror_pid": "5308", "ladder": true}, {"pid": "242", "projectName": "浦东民邸·金茂府二期（预供应）", "planSupplyDate": "—", "planRentLevel": "1867-2320（首年）2053-2552（第二年）2240-2784（第三年）", "projectAddress": "浦东新区秀宁路88弄12号", "contact": "13918886442", "orgName": "", "status": "待供应", "layout": "一室一厅88套、二室一厅9套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:242", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 9, "mirror_pid": "", "ladder": true}, {"pid": "228", "projectName": "浦东民邸·开云艾尚里（预供应）", "planSupplyDate": "—", "planRentLevel": "1932-2981（首年） 2125-3279 （次年）2318-3577（第三年）", "projectAddress": "浦东新区新浦路398弄", "contact": "13371930595", "orgName": "", "status": "待供应", "layout": "二室二厅18套、一室两厅36套、一室36套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:228", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 18, "mirror_pid": "", "ladder": true}, {"pid": "239", "projectName": "浦东民邸·观宸润府（预供应）", "planSupplyDate": "—", "planRentLevel": "1207-1818（首年） 1327-2000（次年） 1448-2182（第三年）", "projectAddress": "浦东新区秀川路700弄", "contact": "18001728601", "orgName": "", "status": "待供应", "layout": "二室二厅32套、一室32套、二室一厅16套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:239", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 48, "mirror_pid": "", "ladder": true}, {"pid": "234", "projectName": "群乐荟（预供应）", "planSupplyDate": "2026年12月15日", "planRentLevel": "0-2685元/月（首年）500-2954元/月（第二年）1000-3222元/月（第三年）", "projectAddress": "龚华路50弄、银峰路549 弄、海顺路359弄、 海松路398弄及421弄", "contact": "15821433506", "orgName": "", "status": "待供应", "layout": "两室两卫4套、两室一厅一卫26套、一室一厅一卫8套、三室二厅9套、三室一厅29套、两室一厅两卫2套", "publishDate": "2026-12-04", "source": "lease_home_pd", "notice_key": "pd:234", "first_seen": "", "is_baseline": true, "bed2": 32, "mirror_pid": "", "ladder": true}, {"pid": "220", "projectName": "筑寓·金桥居", "planSupplyDate": "—", "planRentLevel": "—", "projectAddress": "上海市浦东新区金葵路1115弄1-34号", "contact": "", "orgName": "", "status": "待供应", "layout": "一室68套、二室1套", "publishDate": "2026-06-30", "source": "lease_home_pd", "notice_key": "pd:220", "first_seen": "", "is_baseline": true, "bed2": 1, "mirror_pid": "5204", "ladder": false}, {"pid": "238", "projectName": "张江家寓（预供应）", "planSupplyDate": "—", "planRentLevel": "1470-3380元/月（首年），1620-3720元/月（次年），1770-4060元/月（第三年）", "projectAddress": "益江路396弄、益江路299弄", "contact": "", "orgName": "", "status": "待供应", "layout": "一室一厅22套、二室一厅42套", "publishDate": "2026-12-24", "source": "lease_home_pd", "notice_key": "pd:238", "first_seen": "", "is_baseline": true, "bed2": 42, "mirror_pid": "", "ladder": true}, {"pid": "240", "projectName": "浦东民邸·浦汇澜园（预供应）", "planSupplyDate": "—", "planRentLevel": "1697-2316（首年）1866-2548（第二年）2036-2779（第三年）", "projectAddress": "新区韵涛路666弄", "contact": "18964301020", "orgName": "", "status": "待供应", "layout": "二室一厅15套、一室35套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:240", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 15, "mirror_pid": "", "ladder": true}, {"pid": "244", "projectName": "浦东民邸·映云雅苑（预供应）", "planSupplyDate": "—", "planRentLevel": "1433-1774（首年）1576-1951（次年）1720-2128（第三年）", "projectAddress": "浦东新区顾如路219弄", "contact": "18939747927", "orgName": "", "status": "待供应", "layout": "二室一厅16套、一室两厅32套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:244", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 16, "mirror_pid": "", "ladder": true}, {"pid": "224", "projectName": "浦东民邸·森兰海天名筑", "planSupplyDate": "—", "planRentLevel": "—", "projectAddress": "浦东新区秋亭路389弄29号", "contact": "18019065121", "orgName": "", "status": "待供应", "layout": "二室一厅22套、一室一厅22套", "publishDate": "2026-08-03", "source": "lease_home_pd", "notice_key": "pd:224", "first_seen": "", "is_baseline": true, "bed2": 22, "mirror_pid": "5305", "ladder": false}, {"pid": "217", "projectName": "浦东民邸·浦发上品", "planSupplyDate": "6月30日", "planRentLevel": "502~1296（首年）502~1296（第二年）1000~1296（第三年）", "projectAddress": "浦东新区秋硕路99弄29号", "contact": "18917906750", "orgName": "", "status": "待供应", "layout": "一室一厅17套、二室一厅7套", "publishDate": "2026-06-23", "source": "lease_home_pd", "notice_key": "pd:217", "first_seen": "", "is_baseline": true, "bed2": 7, "mirror_pid": "5306", "ladder": true}, {"pid": "223", "projectName": "浦东民邸·高悦华庭", "planSupplyDate": "—", "planRentLevel": "1370~2427（首年）1370~2927（第二年）1370~3427（第三年）", "projectAddress": "浦东新区高行街288弄", "contact": "19145774868", "orgName": "", "status": "待供应", "layout": "二室二厅13套、一室两厅2套、一室4套", "publishDate": "2026-07-23", "source": "lease_home_pd", "notice_key": "pd:223", "first_seen": "", "is_baseline": true, "bed2": 13, "mirror_pid": "5426", "ladder": true}, {"pid": "231", "projectName": "筑寓·高行居", "planSupplyDate": "—", "planRentLevel": "—", "projectAddress": "上海市浦东新区东靖路669弄", "contact": "13524465782", "orgName": "", "status": "待供应", "layout": "三室二厅1套、两室一厅一卫3套", "publishDate": "2026-10-09", "source": "lease_home_pd", "notice_key": "pd:231", "first_seen": "", "is_baseline": true, "bed2": 3, "mirror_pid": "5398", "ladder": false}, {"pid": "211", "projectName": "鑫居·花木苗桐佳苑", "planSupplyDate": "2026.6.30", "planRentLevel": "一居室：2167-2333。二居室：2426-2665。", "projectAddress": "上海市浦东新区芳华路788弄、芳华路739弄", "contact": "", "orgName": "", "status": "待供应", "layout": "0套", "publishDate": "2026-05-27", "source": "lease_home_pd", "notice_key": "pd:211", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "5105", "ladder": false}, {"pid": "202", "projectName": "锦华苑（锦绣里）", "planSupplyDate": "—", "planRentLevel": "3569-3940元/月（首年）3925-4334元/月（次年）4282-4728 元/月（第三年）", "projectAddress": "31.1965°N, 121.5438°E‌", "contact": "021-33848788", "orgName": "", "status": "待供应", "layout": "0套", "publishDate": "2026-08-28", "source": "lease_home_pd", "notice_key": "pd:202", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "", "ladder": true}], "extras_file": "data/extras.json", "ssb_notice_status": "error:随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE|cache@2026-12-31 17:15", "ssb_status_label": "随申办 Cookie 已失效或鉴权失败（请在仓库 Secrets 更新 SSB_COOKIE）"}</script>
+<script type="application/json" id="basePack">{"pack_version": 5, "exported_at": "static", "snapshot_at": "", "source_label": "公开模式", "projects": 0, "door_types": 0, "project_rows": [], "notices": [], "pd_projects": 0}</script>
 <script>
 /* 换房作战台 v3.2（2026-12-29 Supabase 多用户改造）
  * 方案 A：打开网页默认免登录公开浏览全部房源（只读 Pages 公开 JSON，绝不请求私有云表）。
@@ -2663,6 +2679,102 @@ function renderNotices() {
   }
   $("noticeList").innerHTML = html ||
     '<div class="note">当前筛选下暂无预告。可取消「只看近 7 天新发现」或调整筛选条件查看全部供应公告。</div>';
+  renderWebSources();
+}
+
+function renderWebSources() {
+  const box = $("wsLeads");
+  if (!box) return;
+  const ws = (state.extras && state.extras.web_sources) || null;
+  const mBox = $("wsMonthly");
+  if (!ws) {
+    $("wsBadge").textContent = "待采集";
+    $("wsSummary").textContent = "官方网页补充源已接入，等待下一轮 CI 定时任务生成数据后自动展示。";
+    $("wsLeadsBadge").textContent = "0";
+    box.innerHTML = "";
+    if (mBox) mBox.innerHTML = "";
+    return;
+  }
+  const onlyFit = !!(($("wsOnlyFit") || {}).checked);
+  const m = ws.monthly || {};
+  const mRowsAll = m.rows || [];
+  const mRows = onlyFit ? mRowsAll.filter(r => r.fit) : mRowsAll;
+  const leadsAll = ws.leads || [];
+  const leads = onlyFit ? leadsAll.filter(l => l.fit) : leadsAll;
+  $("wsBadge").textContent = String(mRows.length + leads.length);
+  $("wsLeadsBadge").textContent = String(leads.length);
+
+  let sHtml = "数据更新时间：<b>" + esc(ws.generated_at || "—") + "</b> ｜ 覆盖来源：" + esc((ws.scanned_sources || []).join("、") || "—");
+  if (m.publish_date) {
+    sHtml += '<br>市筹月度表：<b>' + esc(m.publish_date) + '</b> 发布' + (m.data_cutoff ? '（' + esc(m.data_cutoff) + '）' : '') +
+      '，原文共 ' + mRowsAll.length + ' 个项目，其中符合二房门槛 ' + (m.fit_count || 0) + ' 个' +
+      (m.url ? ' · <a href="' + esc(m.url) + '" target="_blank" rel="noopener">市房管局原表 ↗</a>' : '');
+  }
+  if (m.stale) {
+    sHtml += ' <span class="badge warn">官网暂取失败·展示缓存（采集于 ' + esc(m.cache_at || "未知") + '）</span>';
+  }
+  if (ws.source_errors && ws.source_errors.length) {
+    sHtml += ' <span class="badge warn">部分搜索源暂异常：' + esc(ws.source_errors.join("、")) + '</span>';
+  }
+  $("wsSummary").innerHTML = sHtml;
+
+  const leadHtml = leads.map(l => {
+    let badges = '<span class="badge info">' + esc(l.district || "区待核") + '</span>';
+    if (l.fit) badges += ' <span class="badge solid">符合二房门槛</span>';
+    if (l.on_ssb) badges += ' <span class="badge ok">疑似已上随申办</span>';
+    if (l.subsidy_price) badges += ' <span class="badge warn">含补贴/阶梯价表述</span>';
+    if (l.talent_only) badges += ' <span class="badge warn">涉人才/青年公寓口径</span>';
+    const areaS = (l.area_low != null)
+      ? ((l.area_high && l.area_high !== l.area_low) ? (l.area_low + "–" + l.area_high) : String(l.area_low)) + "㎡（原文二房）"
+      : (l.bed2_mentioned ? "原文提及二房但未单列可核面积" : "原文未单列二房面积");
+    const rentS = (l.rent_low != null)
+      ? "¥" + ((l.rent_high && l.rent_high !== l.rent_low) ? (l.rent_low + "–" + l.rent_high) : String(l.rent_low)) + "/月（原文二房）"
+      : "原文未单列二房月租";
+    const evs = (l.evidence || []).slice(0, 3).map(ev =>
+      '<div class="note" style="margin:2px 0">原文：“' + esc(ev) + '”</div>').join("");
+    const telDigits = (l.tels || [])[0] || "";
+    return '<div class="notice-card" style="cursor:default">' +
+      '<div class="row" style="flex-wrap:wrap;align-items:center;gap:6px"><b>' + esc(l.title) + '</b> ' + badges + '</div>' +
+      '<div class="item-meta">' + esc(l.source_label || "") + ' · 发布于 ' + esc(l.publish_date || "未标日期") + '</div>' +
+      '<div class="item-meta">二房数据：' + esc(areaS) + ' ｜ ' + esc(rentS) + '</div>' +
+      (l.addr ? '<div class="item-meta">原文地址线索：' + esc(l.addr) + '</div>' : '') +
+      (l.tels && l.tels.length ? '<div class="item-meta">原文联系电话：' + esc(l.tels.join(" / ")) + '</div>' : '') +
+      '<div style="margin-top:4px">' + evs + '</div>' +
+      '<div class="item-actions" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' +
+        '<a class="btn primary" href="' + esc(l.url) + '" target="_blank" rel="noopener">看政府官网原文 ↗</a>' +
+        (telDigits ? '<a class="btn" href="tel:' + esc(String(telDigits).split("转")[0].replace(/[^\d]/g, "")) + '">打电话 ' + esc(telDigits) + '</a>' : '') +
+      '</div></div>';
+  }).join("");
+  box.innerHTML = leadHtml || ('<div class="note">' +
+    (onlyFit ? '当前没有满足硬门槛（二房原文面积/月租齐全且达标）的官网新线索；上方月度表或取消勾选可查看其他线索。' : '近一年未检索到标题含明确供给信号的官网报道，下一轮继续扫描。') + '</div>');
+
+  if (mBox) {
+    $("wsMonthlySummary").textContent = "② 市筹公租房月度官方表（" + (m.publish_date || "—") + " 发布" +
+      (m.data_cutoff ? "，" + m.data_cutoff : "") + "）· 当前显示 " + mRows.length + " / 共 " + mRowsAll.length + " 个项目";
+    const rowHtml = mRows.map(r => {
+      const badges = '<span class="badge info">' + esc(r.district) + '</span>' +
+        (r.fit ? ' <span class="badge solid">符合二房门槛</span>' : '');
+      const areaTxt = r.area2_raw && !/^[—–-]/.test(r.area2_raw) ? (r.area2_raw + "㎡") : "原文未标面积";
+      let rentTxt = "单价未标";
+      if (r.unit_rent != null) {
+        rentTxt = "平均单价 " + r.unit_rent + " 元/月·㎡";
+        if (r.rent_est_low != null) {
+          rentTxt += " → 折算二房月租约 ¥" + (r.rent_est_high && r.rent_est_high !== r.rent_est_low ? (r.rent_est_low + "–" + r.rent_est_high) : String(r.rent_est_low)) + "/月（折算参考非挂牌价）";
+        }
+      }
+      const qCls = (r.b2_avail != null && r.b2_avail > 0) ? ' style="color:var(--ok);font-weight:600"' : "";
+      return '<div class="notice-card" style="cursor:default">' +
+        '<div class="row" style="flex-wrap:wrap;align-items:center;gap:6px"><b>' + esc(r.name) + '</b> ' + badges + '</div>' +
+        '<div class="item-meta">地址：' + esc(r.addr) + (r.district_src && r.district_src !== "原文" ? '（区归属：' + esc(r.district_src) + '）' : '') + '</div>' +
+        '<div class="item-meta">二房原文面积：<b>' + esc(areaTxt) + '</b> ｜ 二房轮候/可供：<span' + qCls + '>' + esc(r.b2_queue || "—") + '</span></div>' +
+        '<div class="item-meta">' + esc(rentTxt) + '</div>' +
+        '<div class="item-meta">运营：' + esc(r.org || "—") + (r.wechat && r.wechat !== "——" ? ' ｜ 公众号：' + esc(r.wechat) : '') + '</div>' +
+        (r.tel && r.tel !== "——" ? '<div class="item-actions" style="margin-top:6px"><a class="btn" href="tel:' + esc(String(r.tel).split("转")[0].replace(/[^\d]/g, "")) + '">电话咨询 ' + esc(r.tel) + '</a></div>' : '') +
+        '</div>';
+    }).join("");
+    mBox.innerHTML = (m.url ? '<div class="note" style="margin-bottom:6px">原表链接：<a href="' + esc(m.url) + '" target="_blank" rel="noopener">市房管局公示公告原文 ↗</a>（轮候/套数以市房管局月度表及运营机构答复为准）</div>' : '') +
+      (rowHtml || '<div class="note">当前筛选下无月度表项目。</div>');
+  }
 }
 function renderPdList() {
   const list = (state.extras.pd_projects || []).slice();
@@ -3099,6 +3211,7 @@ function bindEvents() {
   $("lRecent7").onchange = renderNotices;
   if ($("lHideLadder")) $("lHideLadder").onchange = renderNotices;
   $("lNoExclude").onchange = renderNotices;
+  if ($("wsOnlyFit")) $("wsOnlyFit").onchange = renderWebSources;
   $("lReset").onclick = function () { $("lQ").value = ""; $("lOnlyNew").checked = true; $("lRecent7").checked = false; if ($("lHideLadder")) $("lHideLadder").checked = false; $("lNoExclude").checked = true; renderNotices(); };
   const lMetric = $("lCommuteMetric"), lBucket = $("lCommuteBucket");
   if (lMetric) lMetric.onchange = function () { setCommuteView({ metric: this.value }); };

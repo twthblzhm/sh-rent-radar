@@ -2129,6 +2129,102 @@ function renderNotices() {
   }
   $("noticeList").innerHTML = html ||
     '<div class="note">当前筛选下暂无预告。可取消「只看近 7 天新发现」或调整筛选条件查看全部供应公告。</div>';
+  renderWebSources();
+}
+
+function renderWebSources() {
+  const box = $("wsLeads");
+  if (!box) return;
+  const ws = (state.extras && state.extras.web_sources) || null;
+  const mBox = $("wsMonthly");
+  if (!ws) {
+    $("wsBadge").textContent = "待采集";
+    $("wsSummary").textContent = "官方网页补充源已接入，等待下一轮 CI 定时任务生成数据后自动展示。";
+    $("wsLeadsBadge").textContent = "0";
+    box.innerHTML = "";
+    if (mBox) mBox.innerHTML = "";
+    return;
+  }
+  const onlyFit = !!(($("wsOnlyFit") || {}).checked);
+  const m = ws.monthly || {};
+  const mRowsAll = m.rows || [];
+  const mRows = onlyFit ? mRowsAll.filter(r => r.fit) : mRowsAll;
+  const leadsAll = ws.leads || [];
+  const leads = onlyFit ? leadsAll.filter(l => l.fit) : leadsAll;
+  $("wsBadge").textContent = String(mRows.length + leads.length);
+  $("wsLeadsBadge").textContent = String(leads.length);
+
+  let sHtml = "数据更新时间：<b>" + esc(ws.generated_at || "—") + "</b> ｜ 覆盖来源：" + esc((ws.scanned_sources || []).join("、") || "—");
+  if (m.publish_date) {
+    sHtml += '<br>市筹月度表：<b>' + esc(m.publish_date) + '</b> 发布' + (m.data_cutoff ? '（' + esc(m.data_cutoff) + '）' : '') +
+      '，原文共 ' + mRowsAll.length + ' 个项目，其中符合二房门槛 ' + (m.fit_count || 0) + ' 个' +
+      (m.url ? ' · <a href="' + esc(m.url) + '" target="_blank" rel="noopener">市房管局原表 ↗</a>' : '');
+  }
+  if (m.stale) {
+    sHtml += ' <span class="badge warn">官网暂取失败·展示缓存（采集于 ' + esc(m.cache_at || "未知") + '）</span>';
+  }
+  if (ws.source_errors && ws.source_errors.length) {
+    sHtml += ' <span class="badge warn">部分搜索源暂异常：' + esc(ws.source_errors.join("、")) + '</span>';
+  }
+  $("wsSummary").innerHTML = sHtml;
+
+  const leadHtml = leads.map(l => {
+    let badges = '<span class="badge info">' + esc(l.district || "区待核") + '</span>';
+    if (l.fit) badges += ' <span class="badge solid">符合二房门槛</span>';
+    if (l.on_ssb) badges += ' <span class="badge ok">疑似已上随申办</span>';
+    if (l.subsidy_price) badges += ' <span class="badge warn">含补贴/阶梯价表述</span>';
+    if (l.talent_only) badges += ' <span class="badge warn">涉人才/青年公寓口径</span>';
+    const areaS = (l.area_low != null)
+      ? ((l.area_high && l.area_high !== l.area_low) ? (l.area_low + "–" + l.area_high) : String(l.area_low)) + "㎡（原文二房）"
+      : (l.bed2_mentioned ? "原文提及二房但未单列可核面积" : "原文未单列二房面积");
+    const rentS = (l.rent_low != null)
+      ? "¥" + ((l.rent_high && l.rent_high !== l.rent_low) ? (l.rent_low + "–" + l.rent_high) : String(l.rent_low)) + "/月（原文二房）"
+      : "原文未单列二房月租";
+    const evs = (l.evidence || []).slice(0, 3).map(ev =>
+      '<div class="note" style="margin:2px 0">原文：“' + esc(ev) + '”</div>').join("");
+    const telDigits = (l.tels || [])[0] || "";
+    return '<div class="notice-card" style="cursor:default">' +
+      '<div class="row" style="flex-wrap:wrap;align-items:center;gap:6px"><b>' + esc(l.title) + '</b> ' + badges + '</div>' +
+      '<div class="item-meta">' + esc(l.source_label || "") + ' · 发布于 ' + esc(l.publish_date || "未标日期") + '</div>' +
+      '<div class="item-meta">二房数据：' + esc(areaS) + ' ｜ ' + esc(rentS) + '</div>' +
+      (l.addr ? '<div class="item-meta">原文地址线索：' + esc(l.addr) + '</div>' : '') +
+      (l.tels && l.tels.length ? '<div class="item-meta">原文联系电话：' + esc(l.tels.join(" / ")) + '</div>' : '') +
+      '<div style="margin-top:4px">' + evs + '</div>' +
+      '<div class="item-actions" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' +
+        '<a class="btn primary" href="' + esc(l.url) + '" target="_blank" rel="noopener">看政府官网原文 ↗</a>' +
+        (telDigits ? '<a class="btn" href="tel:' + esc(String(telDigits).split("转")[0].replace(/[^\d]/g, "")) + '">打电话 ' + esc(telDigits) + '</a>' : '') +
+      '</div></div>';
+  }).join("");
+  box.innerHTML = leadHtml || ('<div class="note">' +
+    (onlyFit ? '当前没有满足硬门槛（二房原文面积/月租齐全且达标）的官网新线索；上方月度表或取消勾选可查看其他线索。' : '近一年未检索到标题含明确供给信号的官网报道，下一轮继续扫描。') + '</div>');
+
+  if (mBox) {
+    $("wsMonthlySummary").textContent = "② 市筹公租房月度官方表（" + (m.publish_date || "—") + " 发布" +
+      (m.data_cutoff ? "，" + m.data_cutoff : "") + "）· 当前显示 " + mRows.length + " / 共 " + mRowsAll.length + " 个项目";
+    const rowHtml = mRows.map(r => {
+      const badges = '<span class="badge info">' + esc(r.district) + '</span>' +
+        (r.fit ? ' <span class="badge solid">符合二房门槛</span>' : '');
+      const areaTxt = r.area2_raw && !/^[—–-]/.test(r.area2_raw) ? (r.area2_raw + "㎡") : "原文未标面积";
+      let rentTxt = "单价未标";
+      if (r.unit_rent != null) {
+        rentTxt = "平均单价 " + r.unit_rent + " 元/月·㎡";
+        if (r.rent_est_low != null) {
+          rentTxt += " → 折算二房月租约 ¥" + (r.rent_est_high && r.rent_est_high !== r.rent_est_low ? (r.rent_est_low + "–" + r.rent_est_high) : String(r.rent_est_low)) + "/月（折算参考非挂牌价）";
+        }
+      }
+      const qCls = (r.b2_avail != null && r.b2_avail > 0) ? ' style="color:var(--ok);font-weight:600"' : "";
+      return '<div class="notice-card" style="cursor:default">' +
+        '<div class="row" style="flex-wrap:wrap;align-items:center;gap:6px"><b>' + esc(r.name) + '</b> ' + badges + '</div>' +
+        '<div class="item-meta">地址：' + esc(r.addr) + (r.district_src && r.district_src !== "原文" ? '（区归属：' + esc(r.district_src) + '）' : '') + '</div>' +
+        '<div class="item-meta">二房原文面积：<b>' + esc(areaTxt) + '</b> ｜ 二房轮候/可供：<span' + qCls + '>' + esc(r.b2_queue || "—") + '</span></div>' +
+        '<div class="item-meta">' + esc(rentTxt) + '</div>' +
+        '<div class="item-meta">运营：' + esc(r.org || "—") + (r.wechat && r.wechat !== "——" ? ' ｜ 公众号：' + esc(r.wechat) : '') + '</div>' +
+        (r.tel && r.tel !== "——" ? '<div class="item-actions" style="margin-top:6px"><a class="btn" href="tel:' + esc(String(r.tel).split("转")[0].replace(/[^\d]/g, "")) + '">电话咨询 ' + esc(r.tel) + '</a></div>' : '') +
+        '</div>';
+    }).join("");
+    mBox.innerHTML = (m.url ? '<div class="note" style="margin-bottom:6px">原表链接：<a href="' + esc(m.url) + '" target="_blank" rel="noopener">市房管局公示公告原文 ↗</a>（轮候/套数以市房管局月度表及运营机构答复为准）</div>' : '') +
+      (rowHtml || '<div class="note">当前筛选下无月度表项目。</div>');
+  }
 }
 function renderPdList() {
   const list = (state.extras.pd_projects || []).slice();
@@ -2565,6 +2661,7 @@ function bindEvents() {
   $("lRecent7").onchange = renderNotices;
   if ($("lHideLadder")) $("lHideLadder").onchange = renderNotices;
   $("lNoExclude").onchange = renderNotices;
+  if ($("wsOnlyFit")) $("wsOnlyFit").onchange = renderWebSources;
   $("lReset").onclick = function () { $("lQ").value = ""; $("lOnlyNew").checked = true; $("lRecent7").checked = false; if ($("lHideLadder")) $("lHideLadder").checked = false; $("lNoExclude").checked = true; renderNotices(); };
   const lMetric = $("lCommuteMetric"), lBucket = $("lCommuteBucket");
   if (lMetric) lMetric.onchange = function () { setCommuteView({ metric: this.value }); };

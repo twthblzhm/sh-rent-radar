@@ -1428,7 +1428,15 @@ def main():
         con_plan = db_open()
         prev_native = load_native_state(con_plan)
         con_plan.close()
-        if args.smart and not args.no_refresh:
+        if not native_list_ok and not args.no_refresh:
+            # 随申办原生接口鉴权失败/未登录：明细接口共用同一 Cookie 会话，强拉必然同样失败。
+            # 直接读缓存明细，不触发 6 小时全量或智能增量，也不更新 last_full.json（避免把失败轮记成有效全量）。
+            refresh_all = False
+            refresh_pids = None
+            refresh_reasons = {"skipped_ssb_auth": len(ssb_pids)}
+            smart_label = ("随申办原生鉴权未通过（Cookie失效/未配置），跳过 %d 个项目的明细强拉，直接读缓存；更新 Cookie 后自动恢复"
+                           % len(ssb_pids))
+        elif args.smart and not args.no_refresh:
             lf = load_json(os.path.join(DATA, "last_full.json"), {}) or {}
             last_at = lf.get("at") or ""
             need_full = True
@@ -1634,7 +1642,7 @@ def main():
         "snapshots": [r[0] for r in con.execute("SELECT DISTINCT snap_at FROM snapshots ORDER BY snap_at")],
     }
     save_json(os.path.join(DATA, "last_run.json"), summary)
-    if api is not None and not args.use_cache and (not args.smart or refresh_all):
+    if api is not None and not args.use_cache and native_list_ok and (not args.smart or refresh_all):
         save_json(os.path.join(DATA, "last_full.json"), {"at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
                                                          "refreshed": len(ssb_pids)})
     con.close()

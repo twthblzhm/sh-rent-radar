@@ -175,8 +175,14 @@ def main():
     state = load_json(state_path, {"active": {}})
     active = state.get("active") if isinstance(state.get("active"), dict) else {}
 
+    # Cookie 失效时失败数/陈旧缓存是它的连带症状，不单独成事件，避免一条根因连发多条吃掉 Server酱 免费额度
+    cur_keys0 = {key for key, _, _ in events}
+    if "ssb_auth" in cur_keys0:
+        events = [e for e in events if e[0] not in ("high_failed", "stale_cache")]
+
     current_keys = {key for key, _, _ in events}
     sent = 0
+    due_items = []
 
     for key, title, body in events:
         rec = active.get(key) if isinstance(active.get(key), dict) else {}
@@ -188,18 +194,32 @@ def main():
             last_notify is not None
             and (datetime.datetime.now() - last_notify).total_seconds() >= COOLDOWN_SEC
         )
-        if due and send_serverchan(title, body):
-            rec["last_notify"] = rec["last"]
-            sent += 1
+        if due:
+            due_items.append((key, title, body))
         active[key] = rec
 
-    # 故障恢复：上一轮 active、本轮消失，且曾经推送过，才发恢复
+    # 同一轮多个健康异常合并为一条 Server酱 推送（标题<=32字符）
+    if due_items:
+        short_label = {"collect_failed":"采集失败","ssb_auth":"Cookie失效","high_failed":"失败偏多","stale_cache":"缓存陈旧"}
+        short_names = [short_label.get(k, k) for k, _, _ in due_items]
+        title = ("雷达异常：" + "、".join(short_names))[:32]
+        body = ("\n\n---\n\n").join(b for _, _, b in due_items)
+        if send_serverchan(title, body):
+            for key, _, _ in due_items:
+                active[key]["last_notify"] = now_str()
+            sent += 1
+
+    # 故障恢复：合并为一条恢复通知（曾被推送过的故障消失时）
+    recovered = []
     for key in list(set(active.keys()) - current_keys):
         rec = active.pop(key) or {}
-        if rec.get("last_notify"):
-            if send_serverchan("✅ 雷达已恢复：%s" % key,
-                               "故障 **%s** 已恢复（%s）。" % (key, now_str())):
-                sent += 1
+        # Cookie失效期间被折叠的连带项不弹“恢复”，仅移除跟踪
+        if rec.get("last_notify") and not (key in ("high_failed", "stale_cache") and "ssb_auth" in current_keys):
+            recovered.append(key)
+    if recovered:
+        if send_serverchan("✅ 雷达故障已恢复（%d项）" % len(recovered),
+                           "以下故障已恢复（%s）：%s" % (now_str(), "、".join(recovered))):
+            sent += 1
 
     state["active"] = active
     state["updated_at"] = now_str()

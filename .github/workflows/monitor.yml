@@ -157,7 +157,7 @@ jobs:
           done
 
       - name: Health alert for workflow failure (best-effort)
-        if: failure()
+        if: failure() || cancelled()
         continue-on-error: true
         working-directory: housing-radar-web
         env:

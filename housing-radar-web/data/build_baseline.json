@@ -1,303 +1,463 @@
 {
- "version": 1,
- "updated_at": "2026-12-31",
- "note": "公共已核实建成年份基线（附官方来源），个人登录后可用自己的核实覆盖",
- "items": [
-  {
-   "project_key": "5331",
-   "project_name": "和璟佳苑",
-   "built_year": 2023,
-   "source_url": "https://www.shyp.gov.cn/shypq/xwzx-bmdt/20231123/442265.html",
-   "source_date": "2023-11-23",
-   "note": "官方(杨浦区政府)：和璟佳苑154三期2023-11-23正式对外供应353套现房；未见明确竣工年，按首次供应年2023保守核定"
-  },
-  {
-   "project_key": "5411",
-   "project_name": "江湾名邸",
-   "built_year": 2018,
-   "source_url": "https://www.anjuke.com/community/view/1067531",
-   "source_date": "2026-12-28",
-   "note": "第三方档案：安居客标竣工时间2018年(另有经纪人称2018开盘、2020年7月全部交房)；杨浦区政府2020-09-25已推出180余套公租房，按2018保守核定"
-  },
-  {
-   "project_key": "5308",
-   "project_name": "浦东名邸·海华智源庭",
-   "built_year": 2026,
-   "source_url": "https://fgwapp.fgj.sh.gov.cn/hudong/xuke/home/jfxk?testpara=0&pageNo=8&pagesize=20",
-   "source_date": "2026-04-22",
-   "note": "官方(上海市房屋管理局·住宅交付使用许可证)：海华智源庭(C11-05)莲安东路1179弄 沪(浦东)交付许(2026)第014号 2026-04-22；C11-01桂竹路769弄(2025)第072号 2025-12-31；按最新交付年2026"
-  },
-  {
-   "project_key": "4908",
-   "project_name": "虹房家彩虹湾蔷薇里社区",
-   "built_year": 2015,
-   "source_url": "https://www.shhk.gov.cn/xwzx/002008/002008040/20241005/6f236cd9-e414-4dd9-b9cd-fd6d585a4416.html",
-   "source_date": "2024-10-05",
-   "note": "官方(虹口区政府)：彩虹湾一期蔷薇里2012年开工、2015年底交付；2016年虹口区政府工作报告亦载一期竣工交付。房龄11年>10年门槛"
-  },
-  {
-   "project_key": "5060",
-   "project_name": "大华公园城市",
-   "built_year": 2022,
-   "source_url": "https://paper.xinmin.cn/html/xmwb/2025-06-16/8/214120.html",
-   "source_date": "2025-06-16",
-   "note": "新民晚报：大华公园城市一期逸翠华庭(康宁路2199弄)2022年2月正式交付；宝山公租2022-08-15正式推出75套公租房"
-  },
-  {
-   "project_key": "5079",
-   "project_name": "大华公园城市二期",
-   "built_year": 2024,
-   "source_url": "https://www.163.com/dy/article/JAUL9FU50514CFJG.html",
-   "source_date": "2024-08-31",
-   "note": "上海宝山官微(2024-08-31)：大华公园城市二期璟翠华庭(大康路688弄)62套公租房正式推出并附小区实景；大华集团官网2024-08-30大康路社区开业；按投用年2024"
-  },
-  {
-   "project_key": "4570",
-   "project_name": "西部乐巢·苏河望",
-   "built_year": 2023,
-   "source_url": "https://sh.fang.anjuke.com/loupan/canshu-499831.html",
-   "source_date": "2023-12-31",
-   "note": "安居客：苏河望(旬阳名邸，旬阳路115弄)交房时间2023-12-31、现房；普陀区房管局2024-05-17提案答复列石泉街道苏河望2024-2025入市；按交房年2023"
-  },
-  {
-   "project_key": "4235",
-   "project_name": "礼御·领现公寓",
-   "built_year": 2025,
-   "source_url": "https://m.haofangdp.com/dianping/LongtermBuildingDetail?hid=1832",
-   "source_date": "2025-09-26",
-   "note": "克而瑞好房：上市时间2025年09月，运营商金桥集团；金桥集团2025-09-26正式开业入住(118套)"
-  },
-  {
-   "project_key": "5426",
-   "project_name": "浦东名邸·高悦华庭",
-   "built_year": 2026,
-   "source_url": "https://www.shggzy.com/zbhxrgs/8703849",
-   "source_date": "2026-01-30",
-   "note": "官方(上海市公共资源交易中心·住宅交付使用许可证)：高悦华庭(高行街288弄)沪(浦东)交付许(2026)第001号，含8幢保障性住房及自持租赁住房，开发商上海长江高行置业"
-  },
-  {
-   "project_key": "5349",
-   "project_name": "明（水）月坊",
-   "built_year": 2011,
-   "source_url": "https://yptimes.shyp.gov.cn/html/2011-10/13/content_2_4.htm",
-   "source_date": "2011-10-13",
-   "note": "官方(杨浦时报)：河间路688弄旧改就近安置保障房水月坊2011-10-10正式交房(772套)；房龄15年>10年门槛"
-  },
-  {
-   "project_key": "5352",
-   "project_name": "图们新苑",
-   "built_year": 2015,
-   "source_url": "https://baike.baidu.com/item/图们路20弄/23020798",
-   "source_date": "2026-12-28",
-   "note": "口径冲突需现场核实：百科称图们新苑楼栋2015-2021建、58同城标1996(含图们路公房)；杨浦区2020-04推出图们新苑公租房61套；按2015保守核定，房龄11年>10年"
-  },
-  {
-   "project_key": "5154",
-   "project_name": "虹房家东方公寓社区",
-   "built_year": 2000,
-   "source_url": "https://www.anjuke.com/xinfang/sh-lishi100699798/",
-   "source_date": "2026-12-28",
-   "note": "安居客：东方公寓(虹口，汶水东路505/541/459弄)竣工1988/1995/2000三批，房天下标2000；按最晚一批2000保守核定，房龄26年>10年"
-  },
-  {
-   "project_key": "5345",
-   "project_name": "内江一村",
-   "built_year": 1986,
-   "source_url": "https://www.anjuke.com/shanghai/cm4978/",
-   "source_date": "2026-12-28",
-   "note": "安居客：内江一村竣工1983/1984/1986分批，老公房；按1986核定，房龄40年>10年"
-  },
-  {
-   "project_key": "5418",
-   "project_name": "云萃华庭",
-   "built_year": 2023,
-   "source_url": "https://fgwapp.fgj.sh.gov.cn/hudong/xuke/home/jfxk?pageNo=49&pagesize=20&testpara=0",
-   "source_date": "2023-09-21",
-   "note": "官方(市房管局住宅交付使用许可证)：云萃华庭 江湾城路681弄 沪(杨浦)交付许(2023)第007号 2023-09-21；市商务委2023年5月-2024年2月许可证清单与杨浦区房管局2023-10-13报道均佐证"
-  },
-  {
-   "project_key": "5115",
-   "project_name": "高宜家园",
-   "built_year": 2022,
-   "source_url": "https://www.pudong.gov.cn/pddj/mtsd/20250507/806648.html",
-   "source_date": "2025-05-07",
-   "note": "官方(浦东区政府/浦东时报)：高宜家园(莱阳路2459弄，18栋968户)2022年8月正式交付使用；高行镇2022年政府工作报告亦载「高宜家园交付入住」；58同城标竣工2021-12"
-  },
-  {
-   "project_key": "5105",
-   "project_name": "鑫居●花木苗桐佳苑",
-   "built_year": 2018,
-   "source_url": "https://m.anjuke.com/sh/community/1058079/",
-   "source_date": "2026-12-28",
-   "note": "安居客：苗桐佳苑(南区，芳华路788弄)竣工2018年；百度百科载南区2017-2018年竣工/交房，北区2016-2017年；按南区最晚2018保守核定"
-  },
-  {
-   "project_key": "5149",
-   "project_name": "虹房家金茂新城雅苑社区",
-   "built_year": 2021,
-   "source_url": "https://house.leju.com/sh/148904/xinxi/",
-   "source_date": "2021-05-28",
-   "note": "新城虹口金茂府(别名金茂新城雅苑，广灵四路855弄)最近交房2021-05-28；安居客/吉屋/网易房产交房口径均2021年"
-  },
-  {
-   "project_key": "5096",
-   "project_name": "大华公园城市三期",
-   "built_year": 2023,
-   "source_url": "https://m.anjuke.com/yc/community/1691701/",
-   "source_date": "2026-12-28",
-   "note": "安居客/58同城：大华公园城市三期(大康路666弄)竣工2023-02；大房鸭在售房源标竣工于2023"
-  },
-  {
-   "project_key": "4681",
-   "project_name": "佳运瑞璟湾",
-   "built_year": 2025,
-   "source_url": "https://cd.fang.lianjia.com/loupan/p_jyrjwbnadd/xiangqing",
-   "source_date": "2025-11-30",
-   "note": "链家/安居客/百度百科：佳运·瑞璟湾(顾佑路77弄，含7#保障房60套一/二居保租房)2025-11-30交房，项目已竣工现房"
-  },
-  {
-   "project_key": "3083",
-   "project_name": "长宁里公寓石泉路店",
-   "built_year": 2023,
-   "source_url": "https://www.haofangdp.com/fjdpsh/evaluation/longterm/detail?id=987",
-   "source_date": "2023-04",
-   "note": "克而瑞好房：魔方公寓石泉路店(石泉路475号，后运营主体变更为长宁里公寓，289套保租房)上市时间2023年04；注意勿与天山「长宁里」老小区(1982/1995)混淆"
-  },
-  {
-   "project_key": "4919",
-   "project_name": "虹房家华虹苑社区",
-   "built_year": 2011,
-   "source_url": "https://www.shhk.gov.cn/xwzx/002006/20091119/edffc786-0391-4164-8f76-0b4d862ca424.html",
-   "source_date": "2009-11-19",
-   "note": "官方(虹口区政府)：虹口首个经适房项目华虹苑(丰镇路199号地块/水电路1666弄)2009-11-19开工，约490套，2011年底有望入住；第三方(安居客/58)标1995竣工口径冲突，按2011保守核定仍>10年"
-  },
-  {
-   "project_key": "5398",
-   "project_name": "筑寓 高行居",
-   "built_year": 2009,
-   "source_url": "https://shanghai.anjuke.com/community/view/12592",
-   "source_date": "2026-12-28",
-   "note": "安居客：浦江东旭公寓(东区，东靖路669弄)竣工时间2001/2006/2007/2009分批，按最晚2009保守核定；房龄17年>10年"
-  },
-  {
-   "project_key": "4801",
-   "project_name": "杨树浦路1455弄21号",
-   "built_year": 1998,
-   "source_url": "https://m.fang.com/xiaoqu/strategy/sh/1210712240.html",
-   "source_date": "2026-12-28",
-   "note": "房天下/58/安居客：杨树浦路1455弄为崇业小区，竣工1998(安居客标1996/1997/1998分批)，按1998保守核定"
-  },
-  {
-   "project_key": "5527",
-   "project_name": "筑家·Golden Home（杨浦）",
-   "built_year": 2007,
-   "source_url": "https://baike.baidu.com/item/%E9%87%91%E5%AE%87%E5%90%8D%E9%82%B8/8986161",
-   "source_date": "2026-12-28",
-   "note": "靖宇南路118弄为金宇名邸：百度百科载2007年建成；房天下2006竣工/2007交房，按2007保守核定"
-  },
-  {
-   "project_key": "5344",
-   "project_name": "控江四村",
-   "built_year": 1989,
-   "source_url": "https://www.shyp.gov.cn/shypq/xwzx-jzdt/20260227/500659.html",
-   "source_date": "2026-02-27",
-   "note": "官方(杨浦区政府)：控江四村始建于上世纪50年代；百度百科载1989年竣工(一说1954年始建)，按1989保守核定仍>10年"
-  },
-  {
-   "project_key": "5343",
-   "project_name": "凤城二村",
-   "built_year": 2006,
-   "source_url": "https://baike.baidu.com/item/%E5%87%A4%E5%9F%8E%E4%BA%8C%E6%9D%91/23054963",
-   "source_date": "2026-12-28",
-   "note": "百度百科：凤城二村始建1954/1956年，建成年代1954-2006年，主体砖木老公房；新民网2011年载建于1956年、90年代末成套改造；杨浦区政府2025-05-09答复载2018年美丽家园立项。按最晚2006保守核定仍>10年"
-  },
-  {
-   "project_key": "4646",
-   "project_name": "国顺公寓",
-   "built_year": 1995,
-   "source_url": "https://m.fang.com/xiaoqu/strategy/sh/1210765474.html",
-   "source_date": "2026-12-28",
-   "note": "房天下/楼盘网：国顺路117弄小区(国顺公寓)竣工1995；cityhouse另标1989，按1995保守核定"
-  },
-  {
-   "project_key": "4639",
-   "project_name": "兴文大楼",
-   "built_year": 1995,
-   "source_url": "https://sh.loupan.com/community/210019.html",
-   "source_date": "2026-12-28",
-   "note": "楼盘网：兴文大楼(制造局路455弄)竣工1995；中原地产挂牌标年代1994，按1995保守核定"
-  },
-  {
-   "project_key": "4642",
-   "project_name": "瑞福大楼",
-   "built_year": 2001,
-   "source_url": "https://m.anjuke.com/sh/community/7426/",
-   "source_date": "2026-12-28",
-   "note": "安居客：瑞福北大楼(延安东路385号)竣工2001；黄浦官微2023-12-14载瑞福大楼建于1990年、360百科北楼1997，口径冲突按最晚2001保守核定"
-  },
-  {
-   "project_key": "4573",
-   "project_name": "浦东新区杨高中路10弄1支弄44号201室等",
-   "built_year": 2002,
-   "source_url": "https://baike.baidu.com/item/%E9%87%91%E5%B7%B7%E5%B0%8F%E5%8C%BA",
-   "source_date": "2026-12-28",
-   "note": "杨高中路10弄1支弄为金巷小区：百度百科载1993-1995年竣工、部分高层(10弄3支弄)2002年建成；按最晚2002保守核定"
-  },
-  {
-   "project_key": "4591",
-   "project_name": "徐汇区医学院路72弄1号1406室等项目",
-   "built_year": 1992,
-   "source_url": "https://xa.anjuke.com/community/props/sale/130874/",
-   "source_date": "2026-12-28",
-   "note": "医学院路72弄1-4号为汽联大厦(1-2号，1991)/清枫大楼(3-4号，1992)：安居客载建造年代1991/1992，按1992保守核定"
-  },
-  {
-   "project_key": "4784",
-   "project_name": "昌里东路80弄等零星房源",
-   "built_year": 1999,
-   "source_url": "https://www.anjuke.com/xinfang/sh-lishi100699345/",
-   "source_date": "2026-12-28",
-   "note": "昌里东路80弄为云台一小区(云一小区)：安居客/百度百科载1994-1999年竣工，按最晚1999保守核定；项目名含「等零星房源」，具体套位需现场核实"
-  },
-  {
-   "project_key": "4662",
-   "project_name": "代理经租（静安区）",
-   "built_year": 1997,
-   "source_url": "https://m.fang.com/xiaoqu/strategy/sh/1210526634.html",
-   "source_date": "2026-12-28",
-   "note": "地址为原平路917弄等：原平路917弄为永和三村，房天下1996/58同城1997/百度百科1995-1997，按最晚1997保守核定；代理经租为多点位，其余点位需逐套核实"
-  },
-  {
-   "project_key": "5112",
-   "project_name": "浦东民邸·桐江苑",
-   "built_year": 2025,
-   "source_url": "https://fgwapp.fgj.sh.gov.cn/hudong/xuke/home/jfxk?certUnit=%E4%B8%8A%E6%B5%B7%E5%B8%82%E6%B5%A6%E4%B8%9C%E6%96%B0%E5%8C%BA%E5%BB%BA%E8%AE%BE%E5%92%8C%E4%BA%A4%E9%80%9A%E5%A7%94%E5%91%98%E4%BC%9A&pageNo=4&pagesize=20",
-   "source_date": "2025-09-29",
-   "note": "官方(上海市房管局住宅交付使用许可证)：江春路77弄 沪(浦东)交付许(2025)第046号 2025-09-29 发证，开发商上海中建张江投资发展有限公司，交付面积22445.36㎡；按交付许可年2025核定（交付年份，非开工年）。"
-  },
-  {
-   "project_key": "5305",
-   "project_name": "浦东名邸·森兰海天名筑",
-   "built_year": 2024,
-   "source_url": "https://sh.newhouse.fang.com/loupan/1210190042.htm",
-   "source_date": "2026-12-31",
-   "note": "第三方楼盘档案(房天下/安居客一致)：浦东祝桥秋亭路389弄森兰海天名筑2022-12-14开盘，2024年12月竣工/交房，现房；按2024核定。明珠供应计划仍标“待供应”，实际随申办已上架并有可租户型。"
-  },
-  {
-   "project_key": "5306",
-   "project_name": "浦东名邸·浦发上品",
-   "built_year": 2025,
-   "source_url": "https://m.leju.com/sh/house/3119",
-   "source_date": "2026-12-31",
-   "note": "乐居楼盘档案：浦发上品(备案名凌悦华庭，川沙凌空路950弄)交付时间2025-12-30(房天下口径预计2025-12-31)；按2025核定，属次新。明珠供应计划状态滞后标“待供应”，随申办已上架。"
-  },
-  {
-   "project_key": "pd:210",
-   "project_name": "城方·周浦璟煦社区",
-   "built_year": 2026,
-   "source_url": "https://www.pudong.gov.cn/pddj/mtsd/20260904/832531.html",
-   "source_date": "2026-12-31",
-   "note": "官方(浦东新区政府转载)：城方璟煦青年人才社区(周浦镇满天星路999弄)2026-06-15正式开业、6-16首批入住，新建保租房，首批超2000套；按2026核定。明珠首页仍标“在建/计划2026-06-15”，状态滞后。"
-  }
- ]
+  "version": 1,
+  "updated_at": "2026-12-31",
+  "note": "公共已核实建成年份基线（附官方来源），个人登录后可用自己的核实覆盖",
+  "items": [
+    {
+      "project_key": "5331",
+      "project_name": "和璟佳苑",
+      "built_year": 2023,
+      "source_url": "https://www.shyp.gov.cn/shypq/xwzx-bmdt/20231123/442265.html",
+      "source_date": "2023-11-23",
+      "note": "官方(杨浦区政府)：和璟佳苑154三期2023-11-23正式对外供应353套现房；未见明确竣工年，按首次供应年2023保守核定"
+    },
+    {
+      "project_key": "5411",
+      "project_name": "江湾名邸",
+      "built_year": 2018,
+      "source_url": "https://www.anjuke.com/community/view/1067531",
+      "source_date": "2026-12-28",
+      "note": "第三方档案：安居客标竣工时间2018年(另有经纪人称2018开盘、2020年7月全部交房)；杨浦区政府2020-09-25已推出180余套公租房，按2018保守核定"
+    },
+    {
+      "project_key": "5308",
+      "project_name": "浦东名邸·海华智源庭",
+      "built_year": 2026,
+      "source_url": "https://fgwapp.fgj.sh.gov.cn/hudong/xuke/home/jfxk?testpara=0&pageNo=8&pagesize=20",
+      "source_date": "2026-04-22",
+      "note": "官方(上海市房屋管理局·住宅交付使用许可证)：海华智源庭(C11-05)莲安东路1179弄 沪(浦东)交付许(2026)第014号 2026-04-22；C11-01桂竹路769弄(2025)第072号 2025-12-31；按最新交付年2026"
+    },
+    {
+      "project_key": "4908",
+      "project_name": "虹房家彩虹湾蔷薇里社区",
+      "built_year": 2015,
+      "source_url": "https://www.shhk.gov.cn/xwzx/002008/002008040/20241005/6f236cd9-e414-4dd9-b9cd-fd6d585a4416.html",
+      "source_date": "2024-10-05",
+      "note": "官方(虹口区政府)：彩虹湾一期蔷薇里2012年开工、2015年底交付；2016年虹口区政府工作报告亦载一期竣工交付。房龄11年>10年门槛"
+    },
+    {
+      "project_key": "5060",
+      "project_name": "大华公园城市",
+      "built_year": 2022,
+      "source_url": "https://paper.xinmin.cn/html/xmwb/2025-06-16/8/214120.html",
+      "source_date": "2025-06-16",
+      "note": "新民晚报：大华公园城市一期逸翠华庭(康宁路2199弄)2022年2月正式交付；宝山公租2022-08-15正式推出75套公租房"
+    },
+    {
+      "project_key": "5079",
+      "project_name": "大华公园城市二期",
+      "built_year": 2024,
+      "source_url": "https://www.163.com/dy/article/JAUL9FU50514CFJG.html",
+      "source_date": "2024-08-31",
+      "note": "上海宝山官微(2024-08-31)：大华公园城市二期璟翠华庭(大康路688弄)62套公租房正式推出并附小区实景；大华集团官网2024-08-30大康路社区开业；按投用年2024"
+    },
+    {
+      "project_key": "4570",
+      "project_name": "西部乐巢·苏河望",
+      "built_year": 2023,
+      "source_url": "https://sh.fang.anjuke.com/loupan/canshu-499831.html",
+      "source_date": "2023-12-31",
+      "note": "安居客：苏河望(旬阳名邸，旬阳路115弄)交房时间2023-12-31、现房；普陀区房管局2024-05-17提案答复列石泉街道苏河望2024-2025入市；按交房年2023"
+    },
+    {
+      "project_key": "4235",
+      "project_name": "礼御·领现公寓",
+      "built_year": 2025,
+      "source_url": "https://m.haofangdp.com/dianping/LongtermBuildingDetail?hid=1832",
+      "source_date": "2025-09-26",
+      "note": "克而瑞好房：上市时间2025年09月，运营商金桥集团；金桥集团2025-09-26正式开业入住(118套)"
+    },
+    {
+      "project_key": "5426",
+      "project_name": "浦东名邸·高悦华庭",
+      "built_year": 2026,
+      "source_url": "https://www.shggzy.com/zbhxrgs/8703849",
+      "source_date": "2026-01-30",
+      "note": "官方(上海市公共资源交易中心·住宅交付使用许可证)：高悦华庭(高行街288弄)沪(浦东)交付许(2026)第001号，含8幢保障性住房及自持租赁住房，开发商上海长江高行置业"
+    },
+    {
+      "project_key": "5349",
+      "project_name": "明（水）月坊",
+      "built_year": 2011,
+      "source_url": "https://yptimes.shyp.gov.cn/html/2011-10/13/content_2_4.htm",
+      "source_date": "2011-10-13",
+      "note": "官方(杨浦时报)：河间路688弄旧改就近安置保障房水月坊2011-10-10正式交房(772套)；房龄15年>10年门槛"
+    },
+    {
+      "project_key": "5352",
+      "project_name": "图们新苑",
+      "built_year": 2015,
+      "source_url": "https://baike.baidu.com/item/图们路20弄/23020798",
+      "source_date": "2026-12-28",
+      "note": "口径冲突需现场核实：百科称图们新苑楼栋2015-2021建、58同城标1996(含图们路公房)；杨浦区2020-04推出图们新苑公租房61套；按2015保守核定，房龄11年>10年"
+    },
+    {
+      "project_key": "5154",
+      "project_name": "虹房家东方公寓社区",
+      "built_year": 2000,
+      "source_url": "https://www.anjuke.com/xinfang/sh-lishi100699798/",
+      "source_date": "2026-12-28",
+      "note": "安居客：东方公寓(虹口，汶水东路505/541/459弄)竣工1988/1995/2000三批，房天下标2000；按最晚一批2000保守核定，房龄26年>10年"
+    },
+    {
+      "project_key": "5345",
+      "project_name": "内江一村",
+      "built_year": 1986,
+      "source_url": "https://www.anjuke.com/shanghai/cm4978/",
+      "source_date": "2026-12-28",
+      "note": "安居客：内江一村竣工1983/1984/1986分批，老公房；按1986核定，房龄40年>10年"
+    },
+    {
+      "project_key": "5418",
+      "project_name": "云萃华庭",
+      "built_year": 2023,
+      "source_url": "https://fgwapp.fgj.sh.gov.cn/hudong/xuke/home/jfxk?pageNo=49&pagesize=20&testpara=0",
+      "source_date": "2023-09-21",
+      "note": "官方(市房管局住宅交付使用许可证)：云萃华庭 江湾城路681弄 沪(杨浦)交付许(2023)第007号 2023-09-21；市商务委2023年5月-2024年2月许可证清单与杨浦区房管局2023-10-13报道均佐证"
+    },
+    {
+      "project_key": "5115",
+      "project_name": "高宜家园",
+      "built_year": 2022,
+      "source_url": "https://www.pudong.gov.cn/pddj/mtsd/20250507/806648.html",
+      "source_date": "2025-05-07",
+      "note": "官方(浦东区政府/浦东时报)：高宜家园(莱阳路2459弄，18栋968户)2022年8月正式交付使用；高行镇2022年政府工作报告亦载「高宜家园交付入住」；58同城标竣工2021-12"
+    },
+    {
+      "project_key": "5105",
+      "project_name": "鑫居●花木苗桐佳苑",
+      "built_year": 2018,
+      "source_url": "https://m.anjuke.com/sh/community/1058079/",
+      "source_date": "2026-12-28",
+      "note": "安居客：苗桐佳苑(南区，芳华路788弄)竣工2018年；百度百科载南区2017-2018年竣工/交房，北区2016-2017年；按南区最晚2018保守核定"
+    },
+    {
+      "project_key": "5149",
+      "project_name": "虹房家金茂新城雅苑社区",
+      "built_year": 2021,
+      "source_url": "https://house.leju.com/sh/148904/xinxi/",
+      "source_date": "2021-05-28",
+      "note": "新城虹口金茂府(别名金茂新城雅苑，广灵四路855弄)最近交房2021-05-28；安居客/吉屋/网易房产交房口径均2021年"
+    },
+    {
+      "project_key": "5096",
+      "project_name": "大华公园城市三期",
+      "built_year": 2023,
+      "source_url": "https://m.anjuke.com/yc/community/1691701/",
+      "source_date": "2026-12-28",
+      "note": "安居客/58同城：大华公园城市三期(大康路666弄)竣工2023-02；大房鸭在售房源标竣工于2023"
+    },
+    {
+      "project_key": "4681",
+      "project_name": "佳运瑞璟湾",
+      "built_year": 2025,
+      "source_url": "https://cd.fang.lianjia.com/loupan/p_jyrjwbnadd/xiangqing",
+      "source_date": "2025-11-30",
+      "note": "链家/安居客/百度百科：佳运·瑞璟湾(顾佑路77弄，含7#保障房60套一/二居保租房)2025-11-30交房，项目已竣工现房"
+    },
+    {
+      "project_key": "3083",
+      "project_name": "长宁里公寓石泉路店",
+      "built_year": 2023,
+      "source_url": "https://www.haofangdp.com/fjdpsh/evaluation/longterm/detail?id=987",
+      "source_date": "2023-04",
+      "note": "克而瑞好房：魔方公寓石泉路店(石泉路475号，后运营主体变更为长宁里公寓，289套保租房)上市时间2023年04；注意勿与天山「长宁里」老小区(1982/1995)混淆"
+    },
+    {
+      "project_key": "4919",
+      "project_name": "虹房家华虹苑社区",
+      "built_year": 2011,
+      "source_url": "https://www.shhk.gov.cn/xwzx/002006/20091119/edffc786-0391-4164-8f76-0b4d862ca424.html",
+      "source_date": "2009-11-19",
+      "note": "官方(虹口区政府)：虹口首个经适房项目华虹苑(丰镇路199号地块/水电路1666弄)2009-11-19开工，约490套，2011年底有望入住；第三方(安居客/58)标1995竣工口径冲突，按2011保守核定仍>10年"
+    },
+    {
+      "project_key": "5398",
+      "project_name": "筑寓 高行居",
+      "built_year": 2009,
+      "source_url": "https://shanghai.anjuke.com/community/view/12592",
+      "source_date": "2026-12-28",
+      "note": "安居客：浦江东旭公寓(东区，东靖路669弄)竣工时间2001/2006/2007/2009分批，按最晚2009保守核定；房龄17年>10年"
+    },
+    {
+      "project_key": "4801",
+      "project_name": "杨树浦路1455弄21号",
+      "built_year": 1998,
+      "source_url": "https://m.fang.com/xiaoqu/strategy/sh/1210712240.html",
+      "source_date": "2026-12-28",
+      "note": "房天下/58/安居客：杨树浦路1455弄为崇业小区，竣工1998(安居客标1996/1997/1998分批)，按1998保守核定"
+    },
+    {
+      "project_key": "5527",
+      "project_name": "筑家·Golden Home（杨浦）",
+      "built_year": 2007,
+      "source_url": "https://baike.baidu.com/item/%E9%87%91%E5%AE%87%E5%90%8D%E9%82%B8/8986161",
+      "source_date": "2026-12-28",
+      "note": "靖宇南路118弄为金宇名邸：百度百科载2007年建成；房天下2006竣工/2007交房，按2007保守核定"
+    },
+    {
+      "project_key": "5344",
+      "project_name": "控江四村",
+      "built_year": 1989,
+      "source_url": "https://www.shyp.gov.cn/shypq/xwzx-jzdt/20260227/500659.html",
+      "source_date": "2026-02-27",
+      "note": "官方(杨浦区政府)：控江四村始建于上世纪50年代；百度百科载1989年竣工(一说1954年始建)，按1989保守核定仍>10年"
+    },
+    {
+      "project_key": "5343",
+      "project_name": "凤城二村",
+      "built_year": 2006,
+      "source_url": "https://baike.baidu.com/item/%E5%87%A4%E5%9F%8E%E4%BA%8C%E6%9D%91/23054963",
+      "source_date": "2026-12-28",
+      "note": "百度百科：凤城二村始建1954/1956年，建成年代1954-2006年，主体砖木老公房；新民网2011年载建于1956年、90年代末成套改造；杨浦区政府2025-05-09答复载2018年美丽家园立项。按最晚2006保守核定仍>10年"
+    },
+    {
+      "project_key": "4646",
+      "project_name": "国顺公寓",
+      "built_year": 1995,
+      "source_url": "https://m.fang.com/xiaoqu/strategy/sh/1210765474.html",
+      "source_date": "2026-12-28",
+      "note": "房天下/楼盘网：国顺路117弄小区(国顺公寓)竣工1995；cityhouse另标1989，按1995保守核定"
+    },
+    {
+      "project_key": "4639",
+      "project_name": "兴文大楼",
+      "built_year": 1995,
+      "source_url": "https://sh.loupan.com/community/210019.html",
+      "source_date": "2026-12-28",
+      "note": "楼盘网：兴文大楼(制造局路455弄)竣工1995；中原地产挂牌标年代1994，按1995保守核定"
+    },
+    {
+      "project_key": "4642",
+      "project_name": "瑞福大楼",
+      "built_year": 2001,
+      "source_url": "https://m.anjuke.com/sh/community/7426/",
+      "source_date": "2026-12-28",
+      "note": "安居客：瑞福北大楼(延安东路385号)竣工2001；黄浦官微2023-12-14载瑞福大楼建于1990年、360百科北楼1997，口径冲突按最晚2001保守核定"
+    },
+    {
+      "project_key": "4573",
+      "project_name": "浦东新区杨高中路10弄1支弄44号201室等",
+      "built_year": 2002,
+      "source_url": "https://baike.baidu.com/item/%E9%87%91%E5%B7%B7%E5%B0%8F%E5%8C%BA",
+      "source_date": "2026-12-28",
+      "note": "杨高中路10弄1支弄为金巷小区：百度百科载1993-1995年竣工、部分高层(10弄3支弄)2002年建成；按最晚2002保守核定"
+    },
+    {
+      "project_key": "4591",
+      "project_name": "徐汇区医学院路72弄1号1406室等项目",
+      "built_year": 1992,
+      "source_url": "https://xa.anjuke.com/community/props/sale/130874/",
+      "source_date": "2026-12-28",
+      "note": "医学院路72弄1-4号为汽联大厦(1-2号，1991)/清枫大楼(3-4号，1992)：安居客载建造年代1991/1992，按1992保守核定"
+    },
+    {
+      "project_key": "4784",
+      "project_name": "昌里东路80弄等零星房源",
+      "built_year": 1999,
+      "source_url": "https://www.anjuke.com/xinfang/sh-lishi100699345/",
+      "source_date": "2026-12-28",
+      "note": "昌里东路80弄为云台一小区(云一小区)：安居客/百度百科载1994-1999年竣工，按最晚1999保守核定；项目名含「等零星房源」，具体套位需现场核实"
+    },
+    {
+      "project_key": "4662",
+      "project_name": "代理经租（静安区）",
+      "built_year": 1997,
+      "source_url": "https://m.fang.com/xiaoqu/strategy/sh/1210526634.html",
+      "source_date": "2026-12-28",
+      "note": "地址为原平路917弄等：原平路917弄为永和三村，房天下1996/58同城1997/百度百科1995-1997，按最晚1997保守核定；代理经租为多点位，其余点位需逐套核实"
+    },
+    {
+      "project_key": "5112",
+      "project_name": "浦东民邸·桐江苑",
+      "built_year": 2025,
+      "source_url": "https://fgwapp.fgj.sh.gov.cn/hudong/xuke/home/jfxk?certUnit=%E4%B8%8A%E6%B5%B7%E5%B8%82%E6%B5%A6%E4%B8%9C%E6%96%B0%E5%8C%BA%E5%BB%BA%E8%AE%BE%E5%92%8C%E4%BA%A4%E9%80%9A%E5%A7%94%E5%91%98%E4%BC%9A&pageNo=4&pagesize=20",
+      "source_date": "2025-09-29",
+      "note": "官方(上海市房管局住宅交付使用许可证)：江春路77弄 沪(浦东)交付许(2025)第046号 2025-09-29 发证，开发商上海中建张江投资发展有限公司，交付面积22445.36㎡；按交付许可年2025核定（交付年份，非开工年）。"
+    },
+    {
+      "project_key": "5305",
+      "project_name": "浦东名邸·森兰海天名筑",
+      "built_year": 2024,
+      "source_url": "https://sh.newhouse.fang.com/loupan/1210190042.htm",
+      "source_date": "2026-12-31",
+      "note": "第三方楼盘档案(房天下/安居客一致)：浦东祝桥秋亭路389弄森兰海天名筑2022-12-14开盘，2024年12月竣工/交房，现房；按2024核定。明珠供应计划仍标“待供应”，实际随申办已上架并有可租户型。"
+    },
+    {
+      "project_key": "5306",
+      "project_name": "浦东名邸·浦发上品",
+      "built_year": 2025,
+      "source_url": "https://m.leju.com/sh/house/3119",
+      "source_date": "2026-12-31",
+      "note": "乐居楼盘档案：浦发上品(备案名凌悦华庭，川沙凌空路950弄)交付时间2025-12-30(房天下口径预计2025-12-31)；按2025核定，属次新。明珠供应计划状态滞后标“待供应”，随申办已上架。"
+    },
+    {
+      "project_key": "pd:210",
+      "project_name": "城方·周浦璟煦社区",
+      "built_year": 2026,
+      "source_url": "https://www.pudong.gov.cn/pddj/mtsd/20260904/832531.html",
+      "source_date": "2026-12-31",
+      "note": "官方(浦东新区政府转载)：城方璟煦青年人才社区(周浦镇满天星路999弄)2026-06-15正式开业、6-16首批入住，新建保租房，首批超2000套；按2026核定。明珠首页仍标“在建/计划2026-06-15”，状态滞后。"
+    },
+    {
+      "project_key": "4213",
+      "project_name": "市北高新人才公寓·东苑",
+      "built_year": 2024,
+      "source_url": "https://www.jingan.gov.cn/rmtzx/003001/20230321/3313054e-fd39-4de0-8c1a-a1d91af1e056.html?type=2",
+      "source_date": "2026-12-31",
+      "note": "官方（静安区政府2023-03）：寿阳路88弄东苑计划2024上半年建成运营；市住建委报道2026-06-25“文化人才之家”东苑项目正式投用（https://zjw.sh.gov.cn/gzdt/20260630/2a6cbceac5ed4502b6cf78973f48bb6b.html）。保守按建成口径2024核定，非2026新建"
+    },
+    {
+      "project_key": "3524",
+      "project_name": "友间公寓宝地友乐苑社区",
+      "built_year": 2002,
+      "source_url": "https://shanghai.anjuke.com/community/view/1558921",
+      "source_date": "2026-12-31",
+      "note": "第三方冲突保守核定：安居客竣工时间标“2002年、2020年”，58同城标2002；项目获2024上海市勘察设计奖说明保租房部分疑为新建(2020口径)，但无官方交付许可佐证。按老部分2002保守核定，房龄超10年，看房前务必核实楼栋竣工年"
+    },
+    {
+      "project_key": "5569",
+      "project_name": "海盐公寓·东方玉湾",
+      "built_year": 2026,
+      "source_url": "https://sh.newhouse.fang.com/loupan/1210200808.htm",
+      "source_date": "2026-12-31",
+      "note": "楼盘档案：即永泰三里城（一期）备案名东方玉湾，永泰路353弄，上海香印城建开发；一期部分楼栋2026-06-30、集中预计2026-08-30/08-31交付（吉屋问答称2026-08-30已交房）。按2026交付核定"
+    },
+    {
+      "project_key": "5412",
+      "project_name": "大华享寓锦绣四季顾北路社区",
+      "built_year": 2024,
+      "source_url": "https://www.dahuahome.com/news-center/industry-dynamics/195.html",
+      "source_date": "2026-12-31",
+      "note": "企业官方（大华集团2024-11-05）：锦绣四季顾北路社区（顾北路285弄）2024-10-30举行开业仪式；安居客中介称2020年底交房属周边商品房口径未采信，按首次运营年2024保守核定"
+    },
+    {
+      "project_key": "5570",
+      "project_name": "慧智·艾尚里公寓社区（二期）",
+      "built_year": 2026,
+      "source_url": "http://m.163.com/dy/article/LE7OI0UT0556NIW2.html",
+      "source_date": "2026-12-31",
+      "note": "楼盘备案资讯（非政府一手，中等可信）：新浦路693弄1-10号属开云艾尚里南地块（扩大范围2-1地块），计划于2026年12月竣工并交付使用（另有渠道称2026-09-30）；北地块2025-10已交付。按南地块计划2026核定，具体以交付许可证为准"
+    },
+    {
+      "project_key": "4410",
+      "project_name": "馨越公寓",
+      "built_year": 2013,
+      "source_url": "https://shanghai.anjuke.com/community/view/820257",
+      "source_date": "2026-12-31",
+      "note": "第三方档案：安居客标竣工2013年、Wellcee租客称2013年小区（千阳南路99弄，公租房）。房龄已超10年（>2016门槛），可租套数多系老房释放，不符合次新偏好"
+    },
+    {
+      "project_key": "3683",
+      "project_name": "虹桥人才公寓（西区）",
+      "built_year": 2023,
+      "source_url": "https://zjw.sh.gov.cn/gqdt/20240319/750fb7a82a7541598e5881408ef8a9f0.html",
+      "source_date": "2026-12-31",
+      "note": "官方（上海市住建委2024-03-19）：虹桥人才公寓西地块（广虹路侧，对应广虹路98弄）于2023年底完成工程竣工验收、2024年5月启用。按竣工验收年2023核定"
+    },
+    {
+      "project_key": "4844",
+      "project_name": "虹桥人才公寓(东区)",
+      "built_year": 2026,
+      "source_url": "https://www.shcn.gov.cn/col5738/20260717/1313965.html",
+      "source_date": "2026-12-31",
+      "note": "官方（长宁区国资委简讯2026-06-15）：虹桥人才公寓东地块（广虹路58弄）顺利通过综合竣工备案验收；长宁区政府公告2026-06-12起开放供应。按2026核定"
+    },
+    {
+      "project_key": "5113",
+      "project_name": "碧云澧悦",
+      "built_year": 2025,
+      "source_url": "https://stockmc.xueqiu.com/202510/600639_20251031_MFB2.pdf",
+      "source_date": "2026-12-31",
+      "note": "上市公司公告（金桥股份2025三季报2025-10-31）：周园路1288弄碧云澧悦（备案名澧悦华庭）2025年9月取得《建筑工程综合竣工验收合格通知书》；房天下首批2025-10-24交付、后续批次2026-06-30。按竣工验收年2025保守核定"
+    },
+    {
+      "project_key": "2024",
+      "project_name": "市北高新人才公寓·北苑",
+      "built_year": 2023,
+      "source_url": "https://www.jingan.gov.cn/rmtzx/003008/003008005/20230815/a7316d20-9b54-4f92-b56f-3647b279f844.html",
+      "source_date": "2026-12-31",
+      "note": "官方（静安区政府2023-08-15）：寿阳路535弄北苑正式面向市场供应1015套（间）（889套住房，含二室户444套），2023年3月已建成。按首次供应年2023保守核定"
+    },
+    {
+      "project_key": "5155",
+      "project_name": "璟煦公寓",
+      "built_year": 2026,
+      "source_url": "https://fgwapp.fgj.sh.gov.cn/hudong/xuke/home/jfxk?testpara=0&certUnit=%E4%B8%8A%E6%B5%B7%E5%B8%82%E6%B5%A6%E4%B8%9C%E6%96%B0%E5%8C%BA%E5%BB%BA%E8%AE%BE%E5%92%8C%E4%BA%A4%E9%80%9A%E5%A7%94%E5%91%98%E4%BC%9A&pageNo=2&pagesize=20",
+      "source_date": "2026-12-31",
+      "note": "官方（市房管局住宅交付使用许可证）：璟煦公寓，满天星路999弄，沪(浦东)交付许(2026)第019号，发证2026-06-02；2026-06-15开业。与明珠周浦璟煦(pd:210)同址互证"
+    },
+    {
+      "project_key": "5277",
+      "project_name": "中环金茂府",
+      "built_year": 2025,
+      "source_url": "http://m.anjuke.com/sh/community/1952561/",
+      "source_date": "2026-12-31",
+      "note": "第三方档案：安居客小区标竣工2025-12（南陈路188弄，备案名览秀金茂名邸）；乐居/吉屋标交付2026-06-29/06-30。按竣工年2025保守核定"
+    },
+    {
+      "project_key": "5210",
+      "project_name": "中環置地中心润府",
+      "built_year": 2026,
+      "source_url": "https://sh.zu.anjuke.com/fangyuan/4592251802037251",
+      "source_date": "2026-12-31",
+      "note": "第三方物业租售口径（中等可信）：华润物业租售中心多条房源说明称铂润名邸(730弄)（中环置地中心润府）小区2026年1月正式交付（走马塘路730弄）。未见交付许可证原文，按2026标注并保留来源说明"
+    },
+    {
+      "project_key": "4102",
+      "project_name": "罗森宝公寓（一期）",
+      "built_year": 2020,
+      "source_url": "https://m.jiwu.com/sh/loupan/1280438.html",
+      "source_date": "2026-12-31",
+      "note": "第三方档案：即罗森宝现代创业城（印象钢谷，潘泾路4333弄），商办50年产权LOFT，吉屋标2020-06-10交房（2009/2018分批开盘）。一期230/232号楼具体竣工可能早于2020，保守写2020并提示属商办类公寓"
+    },
+    {
+      "project_key": "4083",
+      "project_name": "友间公寓宝地虹乐苑",
+      "built_year": 2022,
+      "source_url": "https://www.shhk.gov.cn/slh/038001/20220808/09311cbc-362d-4eb0-8dea-ac4e578b34e6.html",
+      "source_date": "2026-12-31",
+      "note": "官方（虹口区政府2022-08-08）：广粤路76弄友间公寓·宝地虹乐苑首批拟2022-08-07开业，新建25层高层+5幢8层住宅。按首次供应年2022保守核定"
+    },
+    {
+      "project_key": "4691",
+      "project_name": "龙南佳苑",
+      "built_year": 2017,
+      "source_url": "https://sjj.sh.gov.cn/n465/20201019/68bb5084c3e745d09834bda39de66a83.html",
+      "source_date": "2026-12-31",
+      "note": "官方（上海市审计局竣工决算审计公告）：龙水南路336弄龙南佳苑2019年完成竣工决算审计；澎湃新闻“徐汇70个瞬间”明确2017年完工、2018年6月正式入住。按完工年2017核定（临近10年边界）"
+    },
+    {
+      "project_key": "3385",
+      "project_name": "璟尚公寓",
+      "built_year": 2023,
+      "source_url": "https://www.pudong.gov.cn/zwgk/qt-nmtjd/2024/176/327939/067c8e1c7777449ba77ec326b7619dad.pdf",
+      "source_date": "2026-12-31",
+      "note": "官方（浦东政府公建配套移交协议，2023-12-14交接）：雪野路738弄璟尚公寓（15-01地块）已于2023年10月通过综合验收、2023年11月完成交付。按2023核定"
+    },
+    {
+      "project_key": "4267",
+      "project_name": "纳仕 | 张江在线右里",
+      "built_year": 2025,
+      "source_url": "https://nes.zjpark.com/apartment/zhangjiang/13",
+      "source_date": "2026-12-31",
+      "note": "运营方官方页面（NES张江）：纳仕丨张江在线右里（盛荣路555弄）标注“OPEN 2025年开业、首次出租”。按2025开业年保守核定"
+    },
+    {
+      "project_key": "4400",
+      "project_name": "耀华滨江公寓19-1",
+      "built_year": 2009,
+      "source_url": "http://m.anjuke.com/sh/community/1409602/",
+      "source_date": "2026-12-31",
+      "note": "第三方档案保守核定：耀元路245弄耀华滨江公寓(一期)，安居客标竣工2009年（另处写2009年、2015年1月）、58标2009年；与二期16-1（228弄2018交付许可）不同。按2009保守核定，房龄超10年"
+    },
+    {
+      "project_key": "4401",
+      "project_name": "耀华滨江公寓16-1",
+      "built_year": 2018,
+      "source_url": "https://fgwapp.fgj.sh.gov.cn/hudong/xuke/home/jfxk?testpara=0&pageNo=114&pagesize=20",
+      "source_date": "2026-12-31",
+      "note": "官方（市房管局住宅交付使用许可证）：耀华滨江公寓，耀元路228弄1-6幢，沪建管(浦东)交付许(2018)第032号，发证2018-06-25（物业招标公告同为2018年6月竣工交付）。部分58列表误标2001，不采信"
+    }
+  ]
 }

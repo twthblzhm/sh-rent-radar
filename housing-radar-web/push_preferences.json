@@ -1,0 +1,31 @@
+{
+  "_comment": "全局 SERVERCHAN_KEY 维护者兜底推送的偏好配置（推送代码本身零内置个人门槛，全部读取本文件或云端各订阅用户 profiles.preferences）。修改后下一轮 monitor/lease_fallback 生效；若用户登录云账号并在设置页开启个人推送且仓库配置了 SUPABASE_SERVICE_ROLE_KEY，则按各自云端偏好推送到各自 SendKey。",
+  "preferences": {
+    "bedroom_types": ["二房", "三房"],
+    "min_area": 60,
+    "max_area": 0,
+    "rent_max_1br": null,
+    "rent_max_2br": 7000,
+    "rent_max_3br": 7000,
+    "two_bed_max_rent": 7000,
+    "exclude_districts": ["闵行区"],
+    "max_build_age_years": 0,
+    "commute_max_tier": 0,
+    "gate_toggles": { "area": true, "rent": true, "age": false, "commute": false },
+    "base_data_trust": true,
+    "big_two_exempt": true,
+    "big_two_min_area": 100,
+    "hide_ladder_price": true,
+    "hide_talent_only": true,
+    "push": {
+      "enabled": false,
+      "notices": true,
+      "opps": true,
+      "gov_web": true,
+      "gov_strict_numbers": true,
+      "gov_no_ssb": true,
+      "gov_max_age_days": 30,
+      "opp_cooldown_hours": 24
+    }
+  }
+}

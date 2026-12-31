@@ -246,3 +246,221 @@ def summary_2br_for_pid(pid, items, project=None, min_area=60, max_rent=7000, bi
         "rent_low": min(rents) if rents else None, "rent_high": max(rents) if rents else None,
         "live_scope": bool(live), "district": district,
     }
+
+
+# ==================== 用户偏好规则引擎（开放多用户：代码零内置个人门槛） ====================
+# 与前端 app.js 的 normalizePreferences / matchRowPref 同口径：
+# 默认中性开放（不限户型、不排除任何区、面积/租金/房龄/通勤门槛全关）；一切筛选来自传入的 pref。
+SH_DISTRICTS = ["浦东新区", "黄浦区", "徐汇区", "长宁区", "静安区", "普陀区", "虹口区", "杨浦区",
+                "闵行区", "宝山区", "嘉定区", "金山区", "松江区", "青浦区", "奉贤区", "崇明区"]
+BED_TYPE_OPTIONS = ["一房", "二房", "三房", "单间", "多居室/其他"]
+
+NEUTRAL_PREFERENCES = {
+    "bedroom_types": [], "target_bedrooms": "不限",
+    "min_area": 0, "max_area": 0,
+    "rent_max_1br": None, "rent_max_2br": None, "rent_max_3br": None, "two_bed_max_rent": None,
+    "exclude_districts": [], "max_build_age_years": 0, "commute_max_tier": 0,
+    "gate_toggles": {"area": False, "rent": False, "age": False, "commute": False},
+    "base_data_trust": True, "big_two_exempt": False, "big_two_min_area": 100,
+    "hide_ladder_price": False, "hide_talent_only": False,
+    "push": {"enabled": False, "notices": True, "opps": True, "gov_web": True,
+             "gov_strict_numbers": True, "gov_no_ssb": True, "gov_max_age_days": 30, "opp_cooldown_hours": 24},
+}
+
+
+def _deep_merge(base, extra):
+    out = dict(base)
+    for k, v in (extra or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def _num_or_none(v):
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        s = str(v).strip()
+        return float(s) if s else None
+    except (TypeError, ValueError):
+        return None
+
+
+def normalize_preferences(raw):
+    r = raw if isinstance(raw, dict) else {}
+    is_legacy = "rent_max_2br" not in r and ("two_bed_max_rent" in r or "min_area" in r or "target_bedrooms" in r)
+    base = _deep_merge(NEUTRAL_PREFERENCES, r)
+    if isinstance(r.get("bedroom_types"), list):
+        beds = list(r["bedroom_types"])
+    else:
+        t = str(r.get("target_bedrooms") or "")
+        beds = {"二房或三房": ["二房", "三房"], "二房": ["二房"], "三房": ["三房"]}.get(t, [])
+    base["bedroom_types"] = [b for b in beds if b in BED_TYPE_OPTIONS]
+    if "rent_max_2br" in r:
+        base["rent_max_2br"] = _num_or_none(r.get("rent_max_2br"))
+    else:
+        base["rent_max_2br"] = _num_or_none(r.get("two_bed_max_rent"))
+    if "rent_max_3br" in r:
+        base["rent_max_3br"] = _num_or_none(r.get("rent_max_3br"))
+    else:
+        base["rent_max_3br"] = _num_or_none(r.get("two_bed_max_rent"))
+    base["rent_max_1br"] = _num_or_none(r.get("rent_max_1br"))
+    for k in ("min_area", "max_area", "max_build_age_years", "commute_max_tier", "big_two_min_area"):
+        v = _num_or_none(base.get(k))
+        base[k] = int(v) if (v is not None and v.is_integer()) else (v or 0)
+    if not base["big_two_min_area"]:
+        base["big_two_min_area"] = 100
+    base["exclude_districts"] = list(r.get("exclude_districts") or [])
+    def_g = {"area": True, "rent": True, "age": True, "commute": False} if is_legacy else NEUTRAL_PREFERENCES["gate_toggles"]
+    base["gate_toggles"] = _deep_merge(def_g, r.get("gate_toggles") if isinstance(r.get("gate_toggles"), dict) else {})
+    base["push"] = _deep_merge(NEUTRAL_PREFERENCES["push"], r.get("push") if isinstance(r.get("push"), dict) else {})
+    return base
+
+
+def rent_cap_for(bclass, pref):
+    bc = bclass or "多居室/其他"
+    if bc == "二房":
+        cap = _num_or_none(pref.get("rent_max_2br"))
+    elif bc in ("一房", "单间"):
+        cap = _num_or_none(pref.get("rent_max_1br"))
+    else:
+        cap = _num_or_none(pref.get("rent_max_3br"))
+    return cap if (cap is not None and cap > 0) else None
+
+
+def district_excluded(haystack, pref):
+    h = str(haystack or "")
+    if not h:
+        return False
+    return any(x and x in h for x in (pref.get("exclude_districts") or []))
+
+
+def match_item_pref(item, pref):
+    """对一条候选（键：bclass/district或district_hay/area_low/area_high/rent_low/rent_high/built_year/ladder/subsidy_price/talent_only）
+    按偏好做推送级判定：面积与租金按原文下限/起租口径（area_low、rent_low），与后台机会信号口径一致。"""
+    pref = pref if pref and "gate_toggles" in pref and "push" in pref else normalize_preferences(pref)
+    g = pref.get("gate_toggles") or {}
+    bc = item.get("bclass") or "多居室/其他"
+    hay = item.get("district_hay") or ("%s %s" % (item.get("district") or "", item.get("address") or ""))
+    reasons = []
+    target_ok = not pref["bedroom_types"] or bc in pref["bedroom_types"]
+    if not target_ok:
+        reasons.append("非意向户型")
+    excluded = district_excluded(hay, pref)
+    if excluded:
+        reasons.append("排除区")
+    al = _num_or_none(item.get("area_low"))
+    rl = _num_or_none(item.get("rent_low"))
+    area_ok = True
+    if g.get("area"):
+        mn, mx = pref.get("min_area") or 0, pref.get("max_area") or 0
+        if mn > 0 and (al is None or al < mn):
+            area_ok = False
+            reasons.append("面积下限未达 %s㎡" % mn)
+        if mx > 0 and (al is None or al > mx):
+            area_ok = False
+            reasons.append("面积超 %s㎡上限" % mx)
+    cap = rent_cap_for(bc, pref)
+    big_ex = (bc == "二房" and pref.get("big_two_exempt") and al is not None and al >= (pref.get("big_two_min_area") or 100))
+    rent_ok = True
+    if g.get("rent") and cap is not None and not big_ex:
+        if rl is None or rl > cap:
+            rent_ok = False
+            reasons.append("起租超 %s 元上限" % cap)
+    age_ok = True
+    max_age = pref.get("max_build_age_years") or 0
+    if g.get("age") and max_age > 0:
+        by = _num_or_none(item.get("built_year"))
+        if by is not None and by > 0:
+            if dt.datetime.now().year - int(by) > max_age:
+                age_ok = False
+                reasons.append("房龄超 %s 年" % max_age)
+        elif not pref.get("base_data_trust", True):
+            age_ok = False
+            reasons.append("房龄未核实")
+    qual_ok = True
+    if pref.get("hide_ladder_price") and (item.get("subsidy_price") or item.get("ladder")):
+        qual_ok = False
+        reasons.append("阶梯补贴价")
+    if pref.get("hide_talent_only") and item.get("talent_only"):
+        qual_ok = False
+        reasons.append("人才公寓专属")
+    ok = bool(target_ok and not excluded and area_ok and rent_ok and age_ok and qual_ok)
+    return {"ok": ok, "target_ok": target_ok, "excluded": excluded, "area_ok": area_ok,
+            "rent_ok": rent_ok, "age_ok": age_ok, "qual_ok": qual_ok, "reasons": reasons}
+
+
+def match_notice_pref(n, pref):
+    pref = pref if pref and "gate_toggles" in pref and "push" in pref else normalize_preferences(pref)
+    hay = "%s %s %s" % (n.get("district") or "", n.get("address") or n.get("addr") or "", n.get("project") or n.get("name") or "")
+    if district_excluded(hay, pref):
+        return False
+    if pref.get("hide_ladder_price") and n.get("ladder"):
+        return False
+    return True
+
+
+def match_gov_lead_pref(g, pref):
+    """官网线索按偏好筛选：另受偏好内 push.gov_strict_numbers / push.gov_no_ssb 控制。近 N 天窗口由候选导出端控制。"""
+    pref = pref if pref and "gate_toggles" in pref and "push" in pref else normalize_preferences(pref)
+    push_cfg = pref.get("push") or {}
+    hay = "%s %s %s" % (g.get("district") or "", g.get("addr") or "", g.get("title") or "")
+    if district_excluded(hay, pref):
+        return False
+    if pref.get("hide_ladder_price") and g.get("subsidy_price"):
+        return False
+    if pref.get("hide_talent_only") and g.get("talent_only"):
+        return False
+    if push_cfg.get("gov_no_ssb", True) and g.get("on_ssb"):
+        return False
+    if pref["bedroom_types"] and "二房" not in pref["bedroom_types"]:
+        return False
+    if push_cfg.get("gov_strict_numbers", True):
+        if not g.get("bed2_mentioned") or _num_or_none(g.get("area_low")) is None or _num_or_none(g.get("rent_low")) is None:
+            return False
+    return match_item_pref({
+        "bclass": "二房", "district_hay": hay,
+        "area_low": g.get("area_low"), "area_high": g.get("area_high"),
+        "rent_low": g.get("rent_low"), "rent_high": g.get("rent_high"),
+    }, pref)["ok"]
+
+
+def pref_summary_text(pref):
+    pref = pref if pref and "gate_toggles" in pref and "push" in pref else normalize_preferences(pref)
+    g = pref.get("gate_toggles") or {}
+    parts = ["、".join(pref["bedroom_types"]) if pref["bedroom_types"] else "不限户型"]
+    if g.get("area") and (pref.get("min_area") or pref.get("max_area")):
+        seg = []
+        if pref.get("min_area"):
+            seg.append("面积≥%s㎡" % pref["min_area"])
+        if pref.get("max_area"):
+            seg.append("≤%s㎡" % pref["max_area"])
+        parts.append("".join(seg))
+    if g.get("rent"):
+        caps = []
+        for label, bc in (("一房/单间", "一房"), ("二房", "二房"), ("三房/其他", "三房")):
+            c = rent_cap_for(bc, pref)
+            if c:
+                caps.append("%s≤%s" % (label, int(c) if c.is_integer() else c))
+        if caps:
+            parts.append("月租 " + "，".join(caps) + "元")
+    if g.get("age") and pref.get("max_build_age_years"):
+        parts.append("房龄≤%s年" % pref["max_build_age_years"])
+    if pref.get("exclude_districts"):
+        parts.append("排除" + "、".join(pref["exclude_districts"]))
+    return "；".join(parts)
+
+
+def bedroom_class(name):
+    s = str(name or "")
+    if "二" in s or "两" in s:
+        return "二房"
+    if "三" in s:
+        return "三房"
+    if "一" in s:
+        return "一房"
+    if "单" in s:
+        return "单间"
+    return "多居室/其他"

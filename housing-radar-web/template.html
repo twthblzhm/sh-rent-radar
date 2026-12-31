@@ -121,22 +121,38 @@
           <input id="sQ" placeholder="搜项目 / 区 / 户型 / 地址">
           <select id="sDistrict">
             <option value="">全部区（按偏好排除区过滤）</option>
-            <option value="__t1">一档区（杨浦/虹口/黄浦/静安/普陀/宝山）</option>
-            <option value="__t2">二档区（长宁/徐汇/浦东）</option>
+            <option value="浦东新区">浦东新区</option>
+            <option value="黄浦区">黄浦区</option>
+            <option value="徐汇区">徐汇区</option>
+            <option value="长宁区">长宁区</option>
+            <option value="静安区">静安区</option>
+            <option value="普陀区">普陀区</option>
+            <option value="虹口区">虹口区</option>
+            <option value="杨浦区">杨浦区</option>
+            <option value="闵行区">闵行区</option>
+            <option value="宝山区">宝山区</option>
+            <option value="嘉定区">嘉定区</option>
+            <option value="金山区">金山区</option>
+            <option value="松江区">松江区</option>
+            <option value="青浦区">青浦区</option>
+            <option value="奉贤区">奉贤区</option>
+            <option value="崇明区">崇明区</option>
           </select>
           <select id="sBed">
             <option value="">全部户型</option>
+            <option value="__pref">偏好意向户型</option>
+            <option value="一房">一房</option>
             <option value="二房">二房</option>
             <option value="三房">三房</option>
-            <option value="一房">一房</option>
             <option value="单间">单间</option>
+            <option value="多居室/其他">多居室/其他</option>
           </select>
-          <input id="sMinArea" type="number" step="1" placeholder="面积≥" value="60">
+          <input id="sMinArea" type="number" step="1" placeholder="面积≥（空不限）">
           <select id="sAreaRule" title="面积区间筛选口径">
             <option value="low">面积下限≥门槛</option>
             <option value="high">面积上限≥门槛</option>
           </select>
-          <input id="sMaxRent" type="number" step="100" placeholder="月租≤" value="7000">
+          <input id="sMaxRent" type="number" step="100" placeholder="月租≤（空不限）">
           <label class="chk"><input type="checkbox" id="sAvail"> 只看有房</label>
           <select id="sSort" class="sortsel">
             <option value="smart">推荐排序</option>
@@ -178,13 +194,13 @@
     <section id="tab-launch">
       <div class="card">
         <h2>上新预告 · 抢首发 <span id="noticeCount" class="badge info">0</span></h2>
-        <p class="note">列表自动分区：<strong>未上随申办 / 预供应线索</strong>、<strong style="color:var(--ok)">已上架随申办 · 二房当前有可租（捡漏）</strong>，已满租排队、已过供应日或下架的项目默认折叠。已匹配到随申办的明珠项目直接挂随申办详情与可租/轮候数据；明珠/人才安居的“首年价”多为补贴阶梯参考价（已标黄提醒，非普通备案价）。</p>
+        <p class="note">列表自动分区：<strong>未上随申办 / 预供应线索</strong>、<strong style="color:var(--ok)">已上架随申办 · 符合当前偏好且有可租</strong>、其余在架但不符合偏好门槛或满租/已过供应日或下架（默认折叠）。分区与「符合偏好」徽标全部由<strong>「设置」页你的偏好</strong>计算，本页工具栏只做临时微调。已匹配到随申办的明珠项目直接挂随申办详情与可租/轮候数据；明珠/人才安居的“首年价”多为补贴阶梯参考价（已标黄提醒，非普通备案价）。</p>
         <div class="filterbar">
           <input id="lQ" placeholder="搜预告项目 / 区域 / 户型">
           <label class="chk"><input type="checkbox" id="lOnlyNew" checked> 只看待供应 / 在建</label>
           <label class="chk"><input type="checkbox" id="lRecent7"> 只看近 7 天新发现</label>
           <label class="chk"><input type="checkbox" id="lHideLadder"> 隐藏人才阶梯价</label>
-          <label class="chk"><input type="checkbox" id="lNoExclude" checked> 排除非意向区</label>
+          <label class="chk"><input type="checkbox" id="lNoExclude" checked> 按偏好排除非意向区</label>
           <label class="chk commute-ctl">通勤档
             <select id="lCommuteMetric" class="mini-sel">
               <option value="time">按分钟</option>
@@ -204,11 +220,11 @@
       <div class="card" id="govWebCard">
         <h2>官方网页补充源 · 免 Cookie 渠道 <span id="wsBadge" class="badge info">0</span></h2>
         <p class="note">来源为<strong>市房管局官网与区政府官网公开页面 / 上海政府官方统一检索</strong>，<strong>不依赖随申办 Cookie</strong>。分两部分：<br>
-          ① <b>政府官网保租房线索与官方清单</b>：可能是先于随申办上架的报道，附原文摘录供核实；只有同一分句明确写出“二房/两房面积 + 元/月租金”且达硬门槛（非闵行、≥60㎡、≤7000 元，≥100㎡ 豁免）才标“符合二房门槛”，近 30 天新发且符合条件的才进 Server酱 推送（首轮存量只建基线不推）。<br>
-          ② <b>市筹公租房月度官方表</b>：属市筹公租房（公积金等）月度轮候表，<b>不是保租房实时可租库存</b>；表内只给平均单价，二房月租为“原文面积×平均单价”折算参考（非一房一价挂牌价），默认只展示不推送。申请市筹需市筹公租房准入资格，可走随申办“公共租赁住房申请审核”或打运营机构电话。</p>
+          ① <b>政府官网保租房线索与官方清单</b>：可能是先于随申办上架的报道，附原文摘录供核实；是否标「符合我的偏好」由<strong>你的设置页偏好</strong>（排除区、意向户型、面积/租金门槛等）实时计算。后台推送仅推<strong>近 30 天新发且符合订阅者本人偏好</strong>的新线索（首轮存量只建基线不推）。<br>
+          ② <b>市筹公租房月度官方表</b>：属市筹公租房（公积金等）月度轮候表，<b>不是保租房实时可租库存</b>；表内只给平均单价，二房月租为“原文面积×平均单价”折算参考（非一房一价挂牌价），月度表只展示不推送。申请市筹需市筹公租房准入资格，可走随申办“公共租赁住房申请审核”或打运营机构电话。</p>
         <div id="wsSummary" class="note" style="margin:6px 0"></div>
         <div class="filterbar" style="margin:4px 0 8px">
-          <label class="chk"><input type="checkbox" id="wsOnlyFit"> 只看符合二房门槛的条目（默认展示全部并给符合项打绿标，勾选后按非闵行·面积≥60㎡·≤7000过滤）</label>
+          <label class="chk"><input type="checkbox" id="wsOnlyFit"> 只看符合我的偏好的条目（默认展示全部并给符合项打绿标，筛选条件取自「设置」页偏好）</label>
         </div>
         <h3 style="margin:8px 0 6px;font-size:15px">① 政府官网保租房线索与清单 <span id="wsLeadsBadge" class="badge info">0</span></h3>
         <div id="wsLeads"></div>
@@ -249,37 +265,64 @@
           <div><label>现住月租（差额基准）</label><input id="pRent" type="number"></div>
           <div><label>现住建筑面积㎡</label><input id="pArea" type="number"></div>
         </div>
-        <h3>选房偏好</h3>
+        <h3>选房偏好（全站统一筛选规则）</h3>
+        <p class="note">推荐捡漏、找房、异动、上新预告、明珠在线、官方网页补充源和推送都按这里计算，<strong>代码不内置任何个人限制条件</strong>。面积/租金/房龄留空或填 0 表示不限，且需勾选下方对应「启用门槛」才会拦截房源。排除区是即时硬排除，无需额外开关。</p>
+        <div id="pfActiveSummary" class="note" style="margin:6px 0;padding:6px 8px;background:var(--panel2,#162333);border-radius:6px"></div>
         <div class="grid">
-          <div><label>意向户型</label><select id="pfTargetBedrooms">
-            <option value="二房或三房">二房或三房</option>
-            <option value="二房">只要二房</option>
-            <option value="三房">只要三房</option>
-            <option value="不限">不限户型</option>
-          </select></div>
-          <div><label>建筑面积下限㎡</label><input id="pfMinArea" type="number" step="0.01"></div>
-          <div><label>月租上限·二房/三房（元）</label><input id="pfTwoBedMaxRent" type="number"></div>
-          <div><label>建成/交付最大房龄（年）</label><input id="pfMaxBuildAge" type="number"></div>
+          <div style="grid-column:1/-1"><label>意向户型（全不勾 = 不限户型）</label><div class="checks" style="margin-top:4px">
+            <label class="chk"><input type="checkbox" name="pfBedType" value="一房"> 一房</label>
+            <label class="chk"><input type="checkbox" name="pfBedType" value="二房"> 二房</label>
+            <label class="chk"><input type="checkbox" name="pfBedType" value="三房"> 三房</label>
+            <label class="chk"><input type="checkbox" name="pfBedType" value="单间"> 单间</label>
+            <label class="chk"><input type="checkbox" name="pfBedType" value="多居室/其他"> 多居室/其他</label>
+          </div></div>
+          <div><label>建筑面积下限（㎡，0=不限）</label><input id="pfMinArea" type="number" step="0.01"></div>
+          <div><label>建筑面积上限（㎡，0=不限）</label><input id="pfMaxArea" type="number" step="0.01"></div>
+          <div><label>一房/单间月租上限（元，空=不限）</label><input id="pfRentMax1" type="number" step="100"></div>
+          <div><label>二房月租上限（元，空=不限）</label><input id="pfRentMax2" type="number" step="100"></div>
+          <div><label>三房/其他月租上限（元，空=不限）</label><input id="pfRentMax3" type="number" step="100"></div>
+          <div><label>建成/交付最大房龄（年，0=不限）</label><input id="pfMaxBuildAge" type="number"></div>
           <div><label>默认通勤分档模式</label><select id="pfCommuteMetric"><option value="time">按驾车分钟分档</option><option value="km">按驾车公里数分档</option></select></div>
+          <div><label>通勤硬上限（开启通勤门槛后生效）</label><select id="pfCommuteMaxTier">
+            <option value="0">不限通勤档</option>
+            <option value="1">最多到一档</option>
+            <option value="2">最多到二档</option>
+            <option value="3">最多到三档</option>
+          </select></div>
           <div><label>一档上限（驾车分钟）</label><input id="pfTier1" type="number"></div>
           <div><label>二档上限（驾车分钟）</label><input id="pfTier2" type="number"></div>
           <div><label>三档上限（驾车分钟）</label><input id="pfTier3" type="number"></div>
           <div><label>一档上限（驾车 km）</label><input id="pfTier1Km" type="number" step="0.5"></div>
           <div><label>二档上限（驾车 km）</label><input id="pfTier2Km" type="number" step="0.5"></div>
           <div><label>三档上限（驾车 km）</label><input id="pfTier3Km" type="number" step="0.5"></div>
-          <div><label>排除区（逗号分隔）</label><input id="pfExcludeDistricts" placeholder="闵行区"></div>
+          <div style="grid-column:1/-1"><label>排除行政区（勾选的区默认不进入推荐/找房/预告捡漏）</label><div id="pfExcludeDistBox" class="checks" style="margin-top:4px"></div></div>
         </div>
         <div class="checks">
           <label class="chk"><input type="checkbox" id="pfGateArea"> 启用面积门槛</label>
-          <label class="chk"><input type="checkbox" id="pfGateRent"> 启用租金门槛（二房/三房）</label>
+          <label class="chk"><input type="checkbox" id="pfGateRent"> 启用租金门槛（按分户型上限）</label>
           <label class="chk"><input type="checkbox" id="pfGateAge"> 启用房龄门槛</label>
+          <label class="chk"><input type="checkbox" id="pfGateCommute"> 启用通勤硬门槛（超档剔除）</label>
           <label class="chk"><input type="checkbox" id="pfBaseTrust"> 房龄未核实时按线索放行</label>
           <label class="chk"><input type="checkbox" id="pfBigTwoExempt"> ≥指定面积的大两房豁免二房月租上限</label>
           <span style="display:inline-flex;align-items:center;gap:6px">大两房面积下限㎡ <input id="pfBigTwoMin" type="number" step="1" style="width:84px"></span>
+          <label class="chk"><input type="checkbox" id="pfHideLadder"> 排除首年/阶梯补贴价线索（非普通备案价）</label>
+          <label class="chk"><input type="checkbox" id="pfHideTalent"> 排除人才公寓专属口径项目</label>
         </div>
+        <h3>我的 Server酱 微信推送（同样按以上偏好筛选）</h3>
+        <p class="note"><strong>需登录云账号</strong>后保存才会上传到云端个人档案（profiles.preferences.push，RLS 隔离），后台按你自己的偏好筛选、发到你自己的 SendKey（各自独立计算每日 5 条免费配额，22:00–08:00 夜间静默）。<strong>未登录本机模式</strong>只能存在当前浏览器，后台定时任务读不到，不会生效。首次开启保存后先发 1 条开通确认消息，不补推历史存量。</p>
+        <div class="checks">
+          <label class="chk"><input type="checkbox" id="pfPushEnabled"> 开启我的个人偏好推送</label>
+          <label class="chk"><input type="checkbox" id="pfPushNotices"> 推新预告 / 计划变更</label>
+          <label class="chk"><input type="checkbox" id="pfPushOpps"> 推符合偏好的可租机会</label>
+          <label class="chk"><input type="checkbox" id="pfPushGov"> 推符合偏好的官网新线索</label>
+          <label class="chk"><input type="checkbox" id="pfPushGovStrict"> 官网线索需原文明确面积与月租才推</label>
+          <label class="chk"><input type="checkbox" id="pfPushGovNoSsb"> 官网线索排除已疑似上随申办的</label>
+        </div>
+        <div style="margin-top:6px"><label>官网线索只推近 N 天内发布的（默认 30，0=不限天数）</label><input id="pfPushGovDays" type="number" min="0" max="365" style="max-width:140px"></div>
+<div style="margin-top:6px"><label>我的 Server酱 SendKey（SCT 开头，留空且已填过时保持原值）</label><input id="pfPushKey" type="password" autocomplete="off" placeholder="SCTxxxxxxxxxxxxxxxx"></div>
         <div class="row" style="margin-top:10px">
           <button id="btnSaveProfile" class="primary" type="button">保存并重算</button>
-          <button id="btnResetPrefs" type="button">恢复默认偏好</button>
+          <button id="btnResetPrefs" type="button">恢复中性默认（全部不限）</button>
           <span id="profileMsg" class="note"></span>
         </div>
       </div>

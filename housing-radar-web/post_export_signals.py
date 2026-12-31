@@ -11,6 +11,7 @@
 import datetime as dt
 import json
 import os
+import re
 import sqlite3
 import sys
 import traceback
@@ -203,19 +204,27 @@ def main():
     delta["dt_first_seen"] = dtf
     save_json(delta_path, delta)
 
-    # 推送候选：
-    # 1）预告只推真未随申办上架的线索（明珠镜像已上架的剔除）+ 随申办原生公告；
-    # 2）捡漏只推二/三房、原文面积下限≥60㎡、非闵行、二房起租≤7000（≥100㎡大两房例外），
-    #    且随申办 Cookie 正常且非降级兜底时才生成，防止冻结缓存重复误报。
+    # 推送候选（只导出客观事实与信号触发，不内置任何个人偏好门槛；偏好过滤统一在 notify_update.py 按用户偏好执行）：
+    # 1）预告剔除已上随申办的明珠镜像 + 随申办原生公告；
+    # 2）可租机会仅保留客观信号（新上架或 0→有房、rentFlatNum>0），且随申办 Cookie 正常且非降级兜底时才生成，防冻结缓存误报。
     cand_notices = []
     for n in notices:
         if not (n.get("first_seen") or n.get("change_note")):
             continue
         if n.get("source") == "lease_home_pd" and n.get("mirror_pid"):
             continue
+        ndist = str(n.get("projectDistrict") or "")
+        if not ndist and (n.get("mirror_pid") or n.get("pid")):
+            ndist = str((wp_projects.get(str(n.get("mirror_pid") or n.get("pid"))) or {}).get("projectDistrict") or "")
+        if not ndist:
+            m_nd = re.search(r"(浦东新|黄浦|徐汇|长宁|静安|普陀|虹口|杨浦|闵行|宝山|嘉定|金山|松江|青浦|奉贤|崇明)(?:区)?", str(n.get("projectAddress") or ""))
+            if m_nd:
+                ndist = m_nd.group(1) if m_nd.group(1).endswith("区") else m_nd.group(1) + "区"
+                if ndist == "浦东新区区":
+                    ndist = "浦东新区"
         cand_notices.append({
             "key": n.get("notice_key") or notice_key(n), "name": n.get("projectName") or "",
-            "source": n.get("source") or "",
+            "source": n.get("source") or "", "district": ndist,
             "plan": n.get("planSupplyDate") or "", "status": n.get("status") or "",
             "addr": n.get("projectAddress") or "", "url": n.get("url") or SSB_FIND_URL,
             "tel": n.get("contact") or "", "rent_raw": str(n.get("planRentLevel") or "")[:120],
@@ -227,27 +236,16 @@ def main():
     ssb_ok = str(extras.get("ssb_status") or "") == "ok" and os.environ.get("RADAR_DEGRADED") != "1"
     if ssb_ok and prev_dt:
         for it in (wp.get("items") or []):
-            bc = str(it.get("bclass") or "")
             lay0 = str(it.get("layout") or "")
-            if bc not in ("二房", "三房") and not (("二" in lay0 or "两" in lay0 or "三" in lay0) and "一" not in lay0):
-                continue
-            dist = str(it.get("township") or "")
-            if "闵行" in dist:
-                continue
+            bc = str(it.get("bclass") or "") or rr.bedroom_class(lay0)
+            dist = str(it.get("projectDistrict") or it.get("township") or "")
             d = it.get("detail_json") or {}
             avail = to_num(d.get("rentFlatNum"))
             if avail is None or avail <= 0:
                 continue
             al, ah = to_num(d.get("areaLow")), to_num(d.get("areaHigh"))
-            if al is None or al < 60 or (ah is not None and ah < 60):
-                continue
             rl = to_num(d.get("rentLow"))
             rh = to_num(d.get("rentHigh"))
-            if rl is None or rl < 300:
-                continue
-            is_2br = ("二" in lay0 or "两" in lay0 or bc == "二房") and "三" not in lay0
-            if is_2br and rl > 7000 and al < 100:
-                continue
             k = it.get("key")
             p0 = prev_dt.get(k)
             is_new_dt = p0 is None
@@ -258,10 +256,10 @@ def main():
             pj = wp_projects.get(pid) or {}
             cand_opps.append({
                 "key": k, "pid": pid, "project": it.get("project") or "未标注",
-                "district": dist, "layout": it.get("layout") or d.get("doorTypeName") or "",
+                "district": dist, "layout": it.get("layout") or d.get("doorTypeName") or "", "bclass": bc,
                 "avail": int(avail), "turn": int(to_num(d.get("turnPersonNum")) or 0),
                 "area_low": al, "area_high": ah if ah is not None else al,
-                "rent_low": int(rl), "rent_high": int(rh) if rh is not None else int(rl),
+                "rent_low": (int(rl) if rl is not None else None), "rent_high": (int(rh) if rh is not None else (int(rl) if rl is not None else None)),
                 "qnaj": rr.has_qnaj_tag(pj), "tel": pj.get("projectTel") or "",
                 "kind": "新上架" if is_new_dt else "0→有房",
                 "url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=%s&supplyWay=2&isQingnian=0" % pid,
@@ -269,7 +267,7 @@ def main():
     cand_opps.sort(key=lambda x: -(x.get("avail") or 0))
     save_json(os.path.join(STATUS, "notify_candidates.json"), {
         "snap_at": stamp, "exported_at": stamp, "ssb_status_label": extras.get("ssb_status_label") or "",
-        "notices": cand_notices, "opps": cand_opps[:60],
+        "notices": cand_notices, "opps": cand_opps[:2000],
     })
     print("post_export_signals ok: notices=%d changes=%d first_seen_projects=%d candidates_n=%d opps=%d" % (
         len(notices), len(changes), len(pf), len(cand_notices), len(cand_opps)))

@@ -7,7 +7,7 @@
 约束：
 - 所有面积取原文标注；月度表二房月租区间仅按“原文面积 × 原文平均单价”折算并明确标注“折算参考，非挂牌价”；
 - 政府报道正文只有在同一分句内出现“二房/两房/二室/两室/二居/两居”并同时提全面积与元/月租金时，才填二房数值，否则留空不臆测；
-- 含首年/阶梯/人才补贴价、涉人才/青年公寓专属口径、闵行、原文未明确区的线索一律不进推送与“符合门槛”筛选；
+- 采集端只抽取原文事实字段（区、二房面积/租金、补贴价/人才口径/疑似在架标记），不内置个人过滤门槛；页面「符合偏好」与后台推送是否发送完全由用户偏好设置计算；
 - 持久化缓存于 status/web_sources_cache.json：已解析文章不重复抓正文；列表增量翻页（遇到早于 cutoff 的整页即停）；
   抓取失败回退缓存并标 cache_at/stale；任何异常以 0 退出，绝不阻断 Pages 发布。
 """
@@ -303,13 +303,6 @@ def parse_monthly_html(html):
             est_lo = round(al * unit_rent) if (al is not None and unit_rent is not None) else None
             est_hi = round(ah * unit_rent) if (ah is not None and unit_rent is not None) else est_lo
             dist, dist_src = resolve_monthly_district(name, addr, org, wx)
-            excluded_mh = ("闵行" in dist) or ("闵行" in addr) or ("闵行" in org)
-            # 硬门槛：非闵行、区明确（含核实过的路名归属）、原文二房面积下限≥60、折算月租上限≤7000（≥100㎡大两房豁免）
-            fit = bool(
-                not excluded_mh and dist and al is not None and al >= 60
-                and (ah is None or ah >= 60) and est_hi is not None
-                and (est_hi <= 7000 or al >= 100)
-            )
             try:
                 total_u = int(float(row[tot_c].strip()))
             except (TypeError, ValueError):
@@ -320,7 +313,6 @@ def parse_monthly_html(html):
                 "b2_avail": b2_avail, "area2_raw": area_raw, "area_low": al, "area_high": ah,
                 "unit_rent": unit_rent, "rent_est_low": est_lo, "rent_est_high": est_hi,
                 "org": org, "tel": row[tel_c].strip(), "wechat": wx,
-                "fit": fit, "excluded_mh": excluded_mh,
             })
     if not rows:
         raise RuntimeError("monthly table parsed 0 rows")
@@ -346,7 +338,7 @@ def collect_monthly_table():
     return {
         "ok": True, "url": url, "publish_date": pub_date, "caption": cap, "data_cutoff": data_cutoff,
         "fetched_at": now_s(), "cache_at": "", "stale": False, "row_count": len(rows),
-        "fit_count": sum(1 for r in rows if r["fit"]), "rows": rows,
+        "rows": rows,
     }
 
 
@@ -558,12 +550,6 @@ def parse_article_lead(url, title, pub_fallback, source_label, default_district,
         on_ssb = True
         ssb_pid = hits[0] if len(hits) == 1 else ""
 
-    fit = bool(
-        dist and dist != "闵行区" and "闵行" not in addr and bed2_mentioned
-        and area_low is not None and area_low >= 60 and (area_high is None or area_high >= 60)
-        and rent_low is not None and rent_low >= 300 and (rent_low <= 7000 or area_low >= 100)
-        and not subsidy_price and not talent_only and not on_ssb
-    )
     short_name = re.sub(r"[（(].*?[）)]", "", title).strip()
     short_name = re.sub(r"^(?:上新|关注|重磅)[!！,，\s]*", "", short_name)[:34]
     return {
@@ -572,7 +558,7 @@ def parse_article_lead(url, title, pub_fallback, source_label, default_district,
         "addr": addr, "tels": tels, "bed2_mentioned": bed2_mentioned,
         "area_low": area_low, "area_high": area_high, "rent_low": rent_low, "rent_high": rent_high,
         "subsidy_price": subsidy_price, "talent_only": talent_only, "on_ssb": on_ssb, "ssb_pid": ssb_pid,
-        "fit": fit, "evidence": evidence, "last_seen": now_s(),
+        "evidence": evidence, "last_seen": now_s(),
     }
 
 
@@ -591,7 +577,7 @@ def main():
     try:
         monthly = collect_monthly_table()
         cache["monthly"] = monthly
-        print("monthly table ok: %s rows=%d fit=%d" % (monthly.get("publish_date"), monthly["row_count"], monthly["fit_count"]))
+        print("monthly table ok: %s rows=%d" % (monthly.get("publish_date"), monthly["row_count"]))
     except Exception as e:
         print("monthly table fetch failed (fallback to cache):", type(e).__name__, e)
         if isinstance(prev_monthly, dict) and prev_monthly.get("rows"):
@@ -600,7 +586,7 @@ def main():
             monthly["cache_at"] = prev_monthly.get("fetched_at") or ""
             monthly["fetch_error"] = "%s: %s" % (type(e).__name__, str(e)[:120])
         else:
-            monthly = {"ok": False, "stale": True, "rows": [], "row_count": 0, "fit_count": 0, "fetch_error": str(e)[:150], "cache_at": ""}
+            monthly = {"ok": False, "stale": True, "rows": [], "row_count": 0, "fetch_error": str(e)[:150], "cache_at": ""}
 
     # 2. 官方统一搜索检索区/市房管局官网保租房线索（按年度窗口展示、30 天内才推）
     wp = load_json(os.path.join(DATA, "web_pack.json"), {}) or {}
@@ -657,9 +643,13 @@ def main():
     # 按随申办库路弄刷新已缓存条目的 on_ssb（防误推已上架项目）
     for rec in leads:
         if not rec.get("on_ssb") and _roads_overlap_match(wp_projects, rec.get("addr") or ""):
-            rec["on_ssb"], rec["fit"] = True, False
+            rec["on_ssb"] = True
+        rec.pop("fit", None)
+    for rec in articles_cache.values():
+        if isinstance(rec, dict):
+            rec.pop("fit", None)
     leads = [x for x in leads if not x.get("publish_date") or x["publish_date"] >= cutoff_day]
-    leads.sort(key=lambda x: (1 if x.get("fit") else 0, x.get("publish_date") or ""), reverse=True)
+    leads.sort(key=lambda x: (x.get("publish_date") or ""), reverse=True)
     # 同一报道被不同栏目重复转载时按去标点归一标题去重（保留信息量更足的一条）
     seen_titles, dedup_leads = set(), []
     for x in sorted(leads, key=lambda x: (0 if x.get("addr") else 1, -(len(x.get("evidence") or [])))):
@@ -669,7 +659,7 @@ def main():
         if nt:
             seen_titles.add(nt)
         dedup_leads.append(x)
-    leads = sorted(dedup_leads, key=lambda x: (1 if x.get("fit") else 0, x.get("publish_date") or ""), reverse=True)[:60]
+    leads = sorted(dedup_leads, key=lambda x: (x.get("publish_date") or ""), reverse=True)[:60]
     keep_urls = set(x["key"] for x in leads)
     for u in list(articles_cache.keys()):
         if u not in keep_urls and (articles_cache[u].get("publish_date") or "9999") < cutoff_day:
@@ -694,7 +684,7 @@ def main():
     if isinstance(extras, dict):
         extras["web_sources"] = web_sources
         save_json(extras_path, extras)
-        print("extras.json updated: leads=%d fit_leads=%d (new fetches=%d)" % (len(leads), sum(1 for x in leads if x.get("fit")), fetches))
+        print("extras.json updated: leads=%d (new fetches=%d)" % (len(leads), fetches))
     else:
         print("WARN: data/extras.json not found, skip extras write")
 
@@ -707,8 +697,10 @@ def main():
             "addr": x.get("addr") or "", "tels": x.get("tels") or [],
             "area_low": x.get("area_low"), "area_high": x.get("area_high"),
             "rent_low": x.get("rent_low"), "rent_high": x.get("rent_high"),
+            "bed2_mentioned": bool(x.get("bed2_mentioned")), "subsidy_price": bool(x.get("subsidy_price")),
+            "talent_only": bool(x.get("talent_only")), "on_ssb": bool(x.get("on_ssb")),
             "source_label": x.get("source_label") or "", "url": x["key"],
-        } for x in leads if x.get("fit") and (x.get("publish_date") or "") >= push_cutoff_day]
+        } for x in leads if (x.get("publish_date") or "") >= push_cutoff_day]
         save_json(cand_path, cand)
         print("notify_candidates gov_web=%d" % len(cand["gov_web"]))
 

@@ -34,6 +34,8 @@ jobs:
       WXPUSHER_TOKEN: ${{ secrets.WXPUSHER_TOKEN }}
       WXPUSHER_UID: ${{ secrets.WXPUSHER_UID }}
       SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
     steps:
       - uses: actions/checkout@v4
         with:

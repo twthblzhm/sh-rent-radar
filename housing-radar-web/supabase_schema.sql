@@ -84,3 +84,20 @@ create policy build_years_update_own on public.build_years for update to authent
 create policy build_years_delete_own on public.build_years for delete to authenticated using (auth.uid() is not null and owner_id = auth.uid());
 
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- 开放多用户个人推送说明（无需新增列或改 RLS）：
+-- 每个登录用户在「设置」页开启「我的 Server酱 微信推送」后，前端写入本人 profiles.preferences JSONB 内的 push 对象：
+--   preferences.push = {
+--     enabled: true, serverchan_key: "SCT...",
+--     notices: true, opps: true, gov_web: true,
+--     gov_strict_numbers: true, gov_no_ssb: true
+--   }
+-- 筛选条件一律取该档案 preferences 本身（意向户型 bedroom_types、面积上下限 min_area/max_area、
+-- 分户型租金上限 rent_max_1br/2br/3br、排除区 exclude_districts、房龄/通勤门槛与开关）。
+-- 行级安全（RLS）保持 user_id = auth.uid() 不变：浏览器端任何人都读不到别人的 SendKey 或偏好。
+-- 后台 GitHub Actions 定时任务若要读取所有开启推送的用户档案并代发，需由仓库所有者在
+-- GitHub → Settings → Secrets and variables → Actions 添加机密 SUPABASE_SERVICE_ROLE_KEY
+-- （值取自 Supabase Dashboard → Project Settings → API Keys → service_role / secret key，绝不放前端 config.js）。
+-- 未配置该 Secret 时，后台只按 housing-radar-web/push_preferences.json 向全局 SERVERCHAN_KEY 做维护者兜底推送。
+-- ============================================================

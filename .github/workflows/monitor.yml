@@ -168,6 +168,8 @@ jobs:
         working-directory: housing-radar-web
         env:
           SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
         run: python -u health_notify.py --failure || true
 
       - name: Persist failure status only (no partial data/photos)
@@ -255,6 +257,8 @@ jobs:
         working-directory: housing-radar-web
         env:
           SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
         run: |
           python -u notify_update.py
           python -u health_notify.py || true

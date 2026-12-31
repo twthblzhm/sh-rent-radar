@@ -202,6 +202,9 @@ details.fold summary { cursor: pointer; color: var(--accent); font-size: 13px; m
 .chg-row { flex-wrap: wrap; }
 .badge.base-tag { color: var(--accent); border-color: rgba(77,163,255,.4); }
 
+#pfExcludeDistBox { display:flex; flex-wrap:wrap; gap:6px 14px; }
+#pfExcludeDistBox .chk { font-weight:normal; white-space:nowrap; }
+
 </style>
 <meta name="description" content="上海保租房换房作战台：免登录公开浏览房源，可选手动登录云账号同步偏好与高德 Key。">
 <script>
@@ -326,22 +329,38 @@ const publicConfig = {
           <input id="sQ" placeholder="搜项目 / 区 / 户型 / 地址">
           <select id="sDistrict">
             <option value="">全部区（按偏好排除区过滤）</option>
-            <option value="__t1">一档区（杨浦/虹口/黄浦/静安/普陀/宝山）</option>
-            <option value="__t2">二档区（长宁/徐汇/浦东）</option>
+            <option value="浦东新区">浦东新区</option>
+            <option value="黄浦区">黄浦区</option>
+            <option value="徐汇区">徐汇区</option>
+            <option value="长宁区">长宁区</option>
+            <option value="静安区">静安区</option>
+            <option value="普陀区">普陀区</option>
+            <option value="虹口区">虹口区</option>
+            <option value="杨浦区">杨浦区</option>
+            <option value="闵行区">闵行区</option>
+            <option value="宝山区">宝山区</option>
+            <option value="嘉定区">嘉定区</option>
+            <option value="金山区">金山区</option>
+            <option value="松江区">松江区</option>
+            <option value="青浦区">青浦区</option>
+            <option value="奉贤区">奉贤区</option>
+            <option value="崇明区">崇明区</option>
           </select>
           <select id="sBed">
             <option value="">全部户型</option>
+            <option value="__pref">偏好意向户型</option>
+            <option value="一房">一房</option>
             <option value="二房">二房</option>
             <option value="三房">三房</option>
-            <option value="一房">一房</option>
             <option value="单间">单间</option>
+            <option value="多居室/其他">多居室/其他</option>
           </select>
-          <input id="sMinArea" type="number" step="1" placeholder="面积≥" value="60">
+          <input id="sMinArea" type="number" step="1" placeholder="面积≥（空不限）">
           <select id="sAreaRule" title="面积区间筛选口径">
             <option value="low">面积下限≥门槛</option>
             <option value="high">面积上限≥门槛</option>
           </select>
-          <input id="sMaxRent" type="number" step="100" placeholder="月租≤" value="7000">
+          <input id="sMaxRent" type="number" step="100" placeholder="月租≤（空不限）">
           <label class="chk"><input type="checkbox" id="sAvail"> 只看有房</label>
           <select id="sSort" class="sortsel">
             <option value="smart">推荐排序</option>
@@ -383,13 +402,13 @@ const publicConfig = {
     <section id="tab-launch">
       <div class="card">
         <h2>上新预告 · 抢首发 <span id="noticeCount" class="badge info">0</span></h2>
-        <p class="note">列表自动分区：<strong>未上随申办 / 预供应线索</strong>、<strong style="color:var(--ok)">已上架随申办 · 二房当前有可租（捡漏）</strong>，已满租排队、已过供应日或下架的项目默认折叠。已匹配到随申办的明珠项目直接挂随申办详情与可租/轮候数据；明珠/人才安居的“首年价”多为补贴阶梯参考价（已标黄提醒，非普通备案价）。</p>
+        <p class="note">列表自动分区：<strong>未上随申办 / 预供应线索</strong>、<strong style="color:var(--ok)">已上架随申办 · 符合当前偏好且有可租</strong>、其余在架但不符合偏好门槛或满租/已过供应日或下架（默认折叠）。分区与「符合偏好」徽标全部由<strong>「设置」页你的偏好</strong>计算，本页工具栏只做临时微调。已匹配到随申办的明珠项目直接挂随申办详情与可租/轮候数据；明珠/人才安居的“首年价”多为补贴阶梯参考价（已标黄提醒，非普通备案价）。</p>
         <div class="filterbar">
           <input id="lQ" placeholder="搜预告项目 / 区域 / 户型">
           <label class="chk"><input type="checkbox" id="lOnlyNew" checked> 只看待供应 / 在建</label>
           <label class="chk"><input type="checkbox" id="lRecent7"> 只看近 7 天新发现</label>
           <label class="chk"><input type="checkbox" id="lHideLadder"> 隐藏人才阶梯价</label>
-          <label class="chk"><input type="checkbox" id="lNoExclude" checked> 排除非意向区</label>
+          <label class="chk"><input type="checkbox" id="lNoExclude" checked> 按偏好排除非意向区</label>
           <label class="chk commute-ctl">通勤档
             <select id="lCommuteMetric" class="mini-sel">
               <option value="time">按分钟</option>
@@ -409,11 +428,11 @@ const publicConfig = {
       <div class="card" id="govWebCard">
         <h2>官方网页补充源 · 免 Cookie 渠道 <span id="wsBadge" class="badge info">0</span></h2>
         <p class="note">来源为<strong>市房管局官网与区政府官网公开页面 / 上海政府官方统一检索</strong>，<strong>不依赖随申办 Cookie</strong>。分两部分：<br>
-          ① <b>政府官网保租房线索与官方清单</b>：可能是先于随申办上架的报道，附原文摘录供核实；只有同一分句明确写出“二房/两房面积 + 元/月租金”且达硬门槛（非闵行、≥60㎡、≤7000 元，≥100㎡ 豁免）才标“符合二房门槛”，近 30 天新发且符合条件的才进 Server酱 推送（首轮存量只建基线不推）。<br>
-          ② <b>市筹公租房月度官方表</b>：属市筹公租房（公积金等）月度轮候表，<b>不是保租房实时可租库存</b>；表内只给平均单价，二房月租为“原文面积×平均单价”折算参考（非一房一价挂牌价），默认只展示不推送。申请市筹需市筹公租房准入资格，可走随申办“公共租赁住房申请审核”或打运营机构电话。</p>
+          ① <b>政府官网保租房线索与官方清单</b>：可能是先于随申办上架的报道，附原文摘录供核实；是否标「符合我的偏好」由<strong>你的设置页偏好</strong>（排除区、意向户型、面积/租金门槛等）实时计算。后台推送仅推<strong>近 30 天新发且符合订阅者本人偏好</strong>的新线索（首轮存量只建基线不推）。<br>
+          ② <b>市筹公租房月度官方表</b>：属市筹公租房（公积金等）月度轮候表，<b>不是保租房实时可租库存</b>；表内只给平均单价，二房月租为“原文面积×平均单价”折算参考（非一房一价挂牌价），月度表只展示不推送。申请市筹需市筹公租房准入资格，可走随申办“公共租赁住房申请审核”或打运营机构电话。</p>
         <div id="wsSummary" class="note" style="margin:6px 0"></div>
         <div class="filterbar" style="margin:4px 0 8px">
-          <label class="chk"><input type="checkbox" id="wsOnlyFit"> 只看符合二房门槛的条目（默认展示全部并给符合项打绿标，勾选后按非闵行·面积≥60㎡·≤7000过滤）</label>
+          <label class="chk"><input type="checkbox" id="wsOnlyFit"> 只看符合我的偏好的条目（默认展示全部并给符合项打绿标，筛选条件取自「设置」页偏好）</label>
         </div>
         <h3 style="margin:8px 0 6px;font-size:15px">① 政府官网保租房线索与清单 <span id="wsLeadsBadge" class="badge info">0</span></h3>
         <div id="wsLeads"></div>
@@ -454,37 +473,64 @@ const publicConfig = {
           <div><label>现住月租（差额基准）</label><input id="pRent" type="number"></div>
           <div><label>现住建筑面积㎡</label><input id="pArea" type="number"></div>
         </div>
-        <h3>选房偏好</h3>
+        <h3>选房偏好（全站统一筛选规则）</h3>
+        <p class="note">推荐捡漏、找房、异动、上新预告、明珠在线、官方网页补充源和推送都按这里计算，<strong>代码不内置任何个人限制条件</strong>。面积/租金/房龄留空或填 0 表示不限，且需勾选下方对应「启用门槛」才会拦截房源。排除区是即时硬排除，无需额外开关。</p>
+        <div id="pfActiveSummary" class="note" style="margin:6px 0;padding:6px 8px;background:var(--panel2,#162333);border-radius:6px"></div>
         <div class="grid">
-          <div><label>意向户型</label><select id="pfTargetBedrooms">
-            <option value="二房或三房">二房或三房</option>
-            <option value="二房">只要二房</option>
-            <option value="三房">只要三房</option>
-            <option value="不限">不限户型</option>
-          </select></div>
-          <div><label>建筑面积下限㎡</label><input id="pfMinArea" type="number" step="0.01"></div>
-          <div><label>月租上限·二房/三房（元）</label><input id="pfTwoBedMaxRent" type="number"></div>
-          <div><label>建成/交付最大房龄（年）</label><input id="pfMaxBuildAge" type="number"></div>
+          <div style="grid-column:1/-1"><label>意向户型（全不勾 = 不限户型）</label><div class="checks" style="margin-top:4px">
+            <label class="chk"><input type="checkbox" name="pfBedType" value="一房"> 一房</label>
+            <label class="chk"><input type="checkbox" name="pfBedType" value="二房"> 二房</label>
+            <label class="chk"><input type="checkbox" name="pfBedType" value="三房"> 三房</label>
+            <label class="chk"><input type="checkbox" name="pfBedType" value="单间"> 单间</label>
+            <label class="chk"><input type="checkbox" name="pfBedType" value="多居室/其他"> 多居室/其他</label>
+          </div></div>
+          <div><label>建筑面积下限（㎡，0=不限）</label><input id="pfMinArea" type="number" step="0.01"></div>
+          <div><label>建筑面积上限（㎡，0=不限）</label><input id="pfMaxArea" type="number" step="0.01"></div>
+          <div><label>一房/单间月租上限（元，空=不限）</label><input id="pfRentMax1" type="number" step="100"></div>
+          <div><label>二房月租上限（元，空=不限）</label><input id="pfRentMax2" type="number" step="100"></div>
+          <div><label>三房/其他月租上限（元，空=不限）</label><input id="pfRentMax3" type="number" step="100"></div>
+          <div><label>建成/交付最大房龄（年，0=不限）</label><input id="pfMaxBuildAge" type="number"></div>
           <div><label>默认通勤分档模式</label><select id="pfCommuteMetric"><option value="time">按驾车分钟分档</option><option value="km">按驾车公里数分档</option></select></div>
+          <div><label>通勤硬上限（开启通勤门槛后生效）</label><select id="pfCommuteMaxTier">
+            <option value="0">不限通勤档</option>
+            <option value="1">最多到一档</option>
+            <option value="2">最多到二档</option>
+            <option value="3">最多到三档</option>
+          </select></div>
           <div><label>一档上限（驾车分钟）</label><input id="pfTier1" type="number"></div>
           <div><label>二档上限（驾车分钟）</label><input id="pfTier2" type="number"></div>
           <div><label>三档上限（驾车分钟）</label><input id="pfTier3" type="number"></div>
           <div><label>一档上限（驾车 km）</label><input id="pfTier1Km" type="number" step="0.5"></div>
           <div><label>二档上限（驾车 km）</label><input id="pfTier2Km" type="number" step="0.5"></div>
           <div><label>三档上限（驾车 km）</label><input id="pfTier3Km" type="number" step="0.5"></div>
-          <div><label>排除区（逗号分隔）</label><input id="pfExcludeDistricts" placeholder="闵行区"></div>
+          <div style="grid-column:1/-1"><label>排除行政区（勾选的区默认不进入推荐/找房/预告捡漏）</label><div id="pfExcludeDistBox" class="checks" style="margin-top:4px"></div></div>
         </div>
         <div class="checks">
           <label class="chk"><input type="checkbox" id="pfGateArea"> 启用面积门槛</label>
-          <label class="chk"><input type="checkbox" id="pfGateRent"> 启用租金门槛（二房/三房）</label>
+          <label class="chk"><input type="checkbox" id="pfGateRent"> 启用租金门槛（按分户型上限）</label>
           <label class="chk"><input type="checkbox" id="pfGateAge"> 启用房龄门槛</label>
+          <label class="chk"><input type="checkbox" id="pfGateCommute"> 启用通勤硬门槛（超档剔除）</label>
           <label class="chk"><input type="checkbox" id="pfBaseTrust"> 房龄未核实时按线索放行</label>
           <label class="chk"><input type="checkbox" id="pfBigTwoExempt"> ≥指定面积的大两房豁免二房月租上限</label>
           <span style="display:inline-flex;align-items:center;gap:6px">大两房面积下限㎡ <input id="pfBigTwoMin" type="number" step="1" style="width:84px"></span>
+          <label class="chk"><input type="checkbox" id="pfHideLadder"> 排除首年/阶梯补贴价线索（非普通备案价）</label>
+          <label class="chk"><input type="checkbox" id="pfHideTalent"> 排除人才公寓专属口径项目</label>
         </div>
+        <h3>我的 Server酱 微信推送（同样按以上偏好筛选）</h3>
+        <p class="note"><strong>需登录云账号</strong>后保存才会上传到云端个人档案（profiles.preferences.push，RLS 隔离），后台按你自己的偏好筛选、发到你自己的 SendKey（各自独立计算每日 5 条免费配额，22:00–08:00 夜间静默）。<strong>未登录本机模式</strong>只能存在当前浏览器，后台定时任务读不到，不会生效。首次开启保存后先发 1 条开通确认消息，不补推历史存量。</p>
+        <div class="checks">
+          <label class="chk"><input type="checkbox" id="pfPushEnabled"> 开启我的个人偏好推送</label>
+          <label class="chk"><input type="checkbox" id="pfPushNotices"> 推新预告 / 计划变更</label>
+          <label class="chk"><input type="checkbox" id="pfPushOpps"> 推符合偏好的可租机会</label>
+          <label class="chk"><input type="checkbox" id="pfPushGov"> 推符合偏好的官网新线索</label>
+          <label class="chk"><input type="checkbox" id="pfPushGovStrict"> 官网线索需原文明确面积与月租才推</label>
+          <label class="chk"><input type="checkbox" id="pfPushGovNoSsb"> 官网线索排除已疑似上随申办的</label>
+        </div>
+        <div style="margin-top:6px"><label>官网线索只推近 N 天内发布的（默认 30，0=不限天数）</label><input id="pfPushGovDays" type="number" min="0" max="365" style="max-width:140px"></div>
+<div style="margin-top:6px"><label>我的 Server酱 SendKey（SCT 开头，留空且已填过时保持原值）</label><input id="pfPushKey" type="password" autocomplete="off" placeholder="SCTxxxxxxxxxxxxxxxx"></div>
         <div class="row" style="margin-top:10px">
           <button id="btnSaveProfile" class="primary" type="button">保存并重算</button>
-          <button id="btnResetPrefs" type="button">恢复默认偏好</button>
+          <button id="btnResetPrefs" type="button">恢复中性默认（全部不限）</button>
           <span id="profileMsg" class="note"></span>
         </div>
       </div>
@@ -546,7 +592,7 @@ const publicConfig = {
   <button id="lbNext" class="lb-nav" type="button" aria-label="下一张">›</button>
 </div>
 
-<script type="application/json" id="basePack">{"pack_version": 5, "exported_at": "2026-12-31 20:08", "snapshot_at": "2026-12-31 20:08", "source_label": "随申办实时·完整库 v3（登录采集，2026-12-31 20:08）", "projects": 1056, "door_types": 1816, "pd_projects": 70, "photos": 7049, "project_rows": [], "notices": [{"pid": "5386", "noticeId": "672", "projectName": "映江名邸", "projectAddress": "江川东路789弄", "planRentLevel": "2088-3499元", "planSupplyDate": "2026-12-15", "orgName": "上海闵行保障性住房有限公司", "contact": "33280068", "projectTarget": "全市", "introduction": "（1）集中申请时间：2026年12月15日；常态化配租启动时间：2026年12月28日。（2）项目房源总套数112套，一居室64套、二居室48套。\n（3）住房面积认定条件：家庭在本区的人均住房建筑面积低于15平方米,家庭人均住房建筑面积根据本人和配偶、子女拥有产权住房和承租公有住房情况核定。\n（4）项目简介：皆为已装修房源，室内家具配置齐全，家电配有空调、电视机、冰箱、洗衣机等，拎包即可入住。周边交通路网完善，平山路江川东路公交站、江川1路、大零号湾1路、虹桥枢纽4路，5号线江川路地铁站，S4沪金高速、申嘉湖高速迅捷出行。\n (5)联系方式：出租单位33280068。", "status": "供应预告", "source": "ssb_notice", "url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=5386&supplyWay=2&isQingnian=0", "notice_key": "ssb:672", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "5386", "ladder": false}, {"pid": "3877", "noticeId": "706", "projectName": "盛青云海苑（二期）", "projectAddress": "青浦区盈浦街道浦天路65弄", "planRentLevel": "20.52", "planSupplyDate": "2026-12-01", "orgName": "上海盛青房地产发展有限公司", "contact": "021-60292228", "projectTarget": "全市", "introduction": "1）项目房源总数98套，其中一居室4套，二居室12套，三居82套。本批供应房源总数98套，其中一居室4套，二居室12套，三居82套。\n（2）集中受理时间：2026年12月1日至2026年12月1日；\n     常态化配租启动时间：2026年12月2日。\n（3）住房困难认定条件：以在青浦区人均住房小于15平方米确定。家庭人均住房面积根据本人和配偶、子女拥有产权住房和承租公有住房情况核定。\n（4）项目简介：内部精心规划了休闲区域，绿树成荫，环境宜人，设有健身设施、内部食堂，充电车位等。项目地处青浦一镇两街道交接处，毗邻万达茂购物中心，距离吾悦广场3公里路程，距轨交17号线漕盈路站仅3公里。周边道路宽敞，路况良好，崧泽高架可便捷驶入城市主干道，快速通达上海虹桥机场，高铁站等其他区域。项目周边有多所优质学校，涵盖从幼儿园到中学的全年龄段教育。医疗配套完善，从社区卫生服务中心到综合医院等多家医疗机构。\n（5）联系方式：021-60292228", "status": "供应预告", "source": "ssb_notice", "url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=3877&supplyWay=2&isQingnian=0", "notice_key": "ssb:706", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "3877", "ladder": false}, {"pid": "5433", "noticeId": "684", "projectName": "中铁尚都", "projectAddress": "上海市奉贤区新粮路398弄", "planRentLevel": "24.34", "planSupplyDate": "2026-10-29", "orgName": "上海奉贤保障性住房有限公司", "contact": "67188885", "projectTarget": "全市", "introduction": "（1）集中受理时间：2026年 10 月30  日至2026年10 月30 日；常态化配租启动时间：2026年  月  日（2）项目房源总套数73套、一居室套数24套、二居室套数49套、三居室套数0套、宿舍型套（间）数0套。（3）本批供应房源的总套数73套、一居室套数24套、二居室套数49套、三居室套数0套、宿舍型套（间）数0套。”（4）住房困难认定条件：以在奉贤区人均住房小于15平方米确定。（5）项目介绍: 本项目前位于: 上海市奉贤区新粮路398弄，共计73套房源，总建筑面积为4236.88 m²，房源分为两种户型:一室户50.81 m²，共24套；二室户61.37 m²，61.77m²，62.08 m²共49套。(6)联系方式：上海奉贤保障性住房有限公司 67188885。", "status": "供应预告", "source": "ssb_notice", "url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=5433&supplyWay=2&isQingnian=0", "notice_key": "ssb:684", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "5433", "ladder": false}, {"pid": "210", "projectName": "城方·周浦璟煦社区", "planSupplyDate": "2026-06-15", "planRentLevel": "0元/月（首年）549-599元/月（次年）916-999元/月（第三年）", "projectAddress": "满天星路999弄1-19号", "contact": "17701677662", "orgName": "", "status": "在建", "layout": "一室578套", "publishDate": "2026-05-25", "source": "lease_home_pd", "notice_key": "pd:210", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "5155", "ladder": true}, {"pid": "241", "projectName": "浦东民邸·瑞仕半岛璟庭（预供应）", "planSupplyDate": "—", "planRentLevel": "1782-2665（首年）1960-2931（次年）2138-3198（第三年）", "projectAddress": "浦东新区高行镇东高路588弄", "contact": "19121542406", "orgName": "", "status": "待供应", "layout": "一室一厅73套、一室70套、二室一厅35套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:241", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 35, "mirror_pid": "", "ladder": true}, {"pid": "243", "projectName": "浦东民邸·陆家嘴锦绣澜湾（预供应）", "planSupplyDate": "—", "planRentLevel": "1397-1725（首年） 1537-1898（次年） 1677-2070（第三年）", "projectAddress": "浦东新区怡谷路100弄18号", "contact": "18018623393", "orgName": "", "status": "待供应", "layout": "二室一厅32套、一室一厅96套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:243", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 32, "mirror_pid": "", "ladder": true}, {"pid": "216", "projectName": "浦东民邸·海华智源庭", "planSupplyDate": "6月30日", "planRentLevel": "1912~2661（首年）1912~3161（第二年）1912~3661（第三年）", "projectAddress": "莲安东路1179弄6号、桂竹路769弄20号", "contact": "15921800669", "orgName": "", "status": "待供应", "layout": "二室一厅24套、一室84套", "publishDate": "2026-06-23", "source": "lease_home_pd", "notice_key": "pd:216", "first_seen": "", "is_baseline": true, "bed2": 24, "mirror_pid": "5308", "ladder": true}, {"pid": "242", "projectName": "浦东民邸·金茂府二期（预供应）", "planSupplyDate": "—", "planRentLevel": "1867-2320（首年）2053-2552（第二年）2240-2784（第三年）", "projectAddress": "浦东新区秀宁路88弄12号", "contact": "13918886442", "orgName": "", "status": "待供应", "layout": "一室一厅88套、二室一厅9套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:242", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 9, "mirror_pid": "", "ladder": true}, {"pid": "228", "projectName": "浦东民邸·开云艾尚里（预供应）", "planSupplyDate": "—", "planRentLevel": "1932-2981（首年） 2125-3279 （次年）2318-3577（第三年）", "projectAddress": "浦东新区新浦路398弄", "contact": "13371930595", "orgName": "", "status": "待供应", "layout": "二室二厅18套、一室两厅36套、一室36套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:228", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 18, "mirror_pid": "", "ladder": true}, {"pid": "239", "projectName": "浦东民邸·观宸润府（预供应）", "planSupplyDate": "—", "planRentLevel": "1207-1818（首年） 1327-2000（次年） 1448-2182（第三年）", "projectAddress": "浦东新区秀川路700弄", "contact": "18001728601", "orgName": "", "status": "待供应", "layout": "二室二厅32套、一室32套、二室一厅16套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:239", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 48, "mirror_pid": "", "ladder": true}, {"pid": "234", "projectName": "群乐荟（预供应）", "planSupplyDate": "2026年12月15日", "planRentLevel": "0-2685元/月（首年）500-2954元/月（第二年）1000-3222元/月（第三年）", "projectAddress": "龚华路50弄、银峰路549 弄、海顺路359弄、 海松路398弄及421弄", "contact": "15821433506", "orgName": "", "status": "待供应", "layout": "两室两卫4套、两室一厅一卫26套、一室一厅一卫8套、三室二厅9套、三室一厅29套、两室一厅两卫2套", "publishDate": "2026-12-04", "source": "lease_home_pd", "notice_key": "pd:234", "first_seen": "", "is_baseline": true, "bed2": 32, "mirror_pid": "", "ladder": true}, {"pid": "220", "projectName": "筑寓·金桥居", "planSupplyDate": "—", "planRentLevel": "—", "projectAddress": "上海市浦东新区金葵路1115弄1-34号", "contact": "", "orgName": "", "status": "待供应", "layout": "一室68套、二室1套", "publishDate": "2026-06-30", "source": "lease_home_pd", "notice_key": "pd:220", "first_seen": "", "is_baseline": true, "bed2": 1, "mirror_pid": "5204", "ladder": false}, {"pid": "238", "projectName": "张江家寓（预供应）", "planSupplyDate": "—", "planRentLevel": "1470-3380元/月（首年），1620-3720元/月（次年），1770-4060元/月（第三年）", "projectAddress": "益江路396弄、益江路299弄", "contact": "", "orgName": "", "status": "待供应", "layout": "一室一厅22套、二室一厅42套", "publishDate": "2026-12-24", "source": "lease_home_pd", "notice_key": "pd:238", "first_seen": "", "is_baseline": true, "bed2": 42, "mirror_pid": "", "ladder": true}, {"pid": "240", "projectName": "浦东民邸·浦汇澜园（预供应）", "planSupplyDate": "—", "planRentLevel": "1697-2316（首年）1866-2548（第二年）2036-2779（第三年）", "projectAddress": "新区韵涛路666弄", "contact": "18964301020", "orgName": "", "status": "待供应", "layout": "二室一厅15套、一室35套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:240", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 15, "mirror_pid": "", "ladder": true}, {"pid": "244", "projectName": "浦东民邸·映云雅苑（预供应）", "planSupplyDate": "—", "planRentLevel": "1433-1774（首年）1576-1951（次年）1720-2128（第三年）", "projectAddress": "浦东新区顾如路219弄", "contact": "18939747927", "orgName": "", "status": "待供应", "layout": "二室一厅16套、一室两厅32套", "publishDate": "2026-12-31", "source": "lease_home_pd", "notice_key": "pd:244", "first_seen": "2026-12-31 15:19", "is_baseline": false, "bed2": 16, "mirror_pid": "", "ladder": true}, {"pid": "224", "projectName": "浦东民邸·森兰海天名筑", "planSupplyDate": "—", "planRentLevel": "—", "projectAddress": "浦东新区秋亭路389弄29号", "contact": "18019065121", "orgName": "", "status": "待供应", "layout": "二室一厅22套、一室一厅22套", "publishDate": "2026-08-03", "source": "lease_home_pd", "notice_key": "pd:224", "first_seen": "", "is_baseline": true, "bed2": 22, "mirror_pid": "5305", "ladder": false}, {"pid": "217", "projectName": "浦东民邸·浦发上品", "planSupplyDate": "6月30日", "planRentLevel": "502~1296（首年）502~1296（第二年）1000~1296（第三年）", "projectAddress": "浦东新区秋硕路99弄29号", "contact": "18917906750", "orgName": "", "status": "待供应", "layout": "一室一厅17套、二室一厅7套", "publishDate": "2026-06-23", "source": "lease_home_pd", "notice_key": "pd:217", "first_seen": "", "is_baseline": true, "bed2": 7, "mirror_pid": "5306", "ladder": true}, {"pid": "223", "projectName": "浦东民邸·高悦华庭", "planSupplyDate": "—", "planRentLevel": "1370~2427（首年）1370~2927（第二年）1370~3427（第三年）", "projectAddress": "浦东新区高行街288弄", "contact": "19145774868", "orgName": "", "status": "待供应", "layout": "二室二厅13套、一室两厅2套、一室4套", "publishDate": "2026-07-23", "source": "lease_home_pd", "notice_key": "pd:223", "first_seen": "", "is_baseline": true, "bed2": 13, "mirror_pid": "5426", "ladder": true}, {"pid": "231", "projectName": "筑寓·高行居", "planSupplyDate": "—", "planRentLevel": "—", "projectAddress": "上海市浦东新区东靖路669弄", "contact": "13524465782", "orgName": "", "status": "待供应", "layout": "三室二厅1套、两室一厅一卫3套", "publishDate": "2026-10-09", "source": "lease_home_pd", "notice_key": "pd:231", "first_seen": "", "is_baseline": true, "bed2": 3, "mirror_pid": "5398", "ladder": false}, {"pid": "211", "projectName": "鑫居·花木苗桐佳苑", "planSupplyDate": "2026.6.30", "planRentLevel": "一居室：2167-2333。二居室：2426-2665。", "projectAddress": "上海市浦东新区芳华路788弄、芳华路739弄", "contact": "", "orgName": "", "status": "待供应", "layout": "0套", "publishDate": "2026-05-27", "source": "lease_home_pd", "notice_key": "pd:211", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "5105", "ladder": false}, {"pid": "202", "projectName": "锦华苑（锦绣里）", "planSupplyDate": "—", "planRentLevel": "3569-3940元/月（首年）3925-4334元/月（次年）4282-4728 元/月（第三年）", "projectAddress": "31.1965°N, 121.5438°E‌", "contact": "021-33848788", "orgName": "", "status": "待供应", "layout": "0套", "publishDate": "2026-08-28", "source": "lease_home_pd", "notice_key": "pd:202", "first_seen": "", "is_baseline": true, "bed2": 0, "mirror_pid": "", "ladder": true}], "extras_file": "data/extras.json", "ssb_notice_status": "error:随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE|cache@2026-12-31 17:15", "ssb_status_label": "随申办 Cookie 已失效或鉴权失败（请在仓库 Secrets 更新 SSB_COOKIE）"}</script>
+<script type="application/json" id="basePack">{"pack_version": 5, "exported_at": "static", "snapshot_at": "", "source_label": "公开模式", "projects": 0, "door_types": 0, "project_rows": [], "notices": [], "pd_projects": 0}</script>
 <script>
 /* 换房作战台 v3.2（2026-12-29 Supabase 多用户改造）
  * 方案 A：打开网页默认免登录公开浏览全部房源（只读 Pages 公开 JSON，绝不请求私有云表）。
@@ -589,13 +635,22 @@ const T1_DISTRICTS = ["杨浦区", "虹口区", "黄浦区", "静安区", "普�
 const T2_DISTRICTS = ["长宁区", "徐汇区", "浦东新区"];
 const FAC_ORDER = ["洗衣机", "冰箱", "空调", "衣柜", "电视", "热水器", "床", "宽带", "燃气", "暖气", "沙发", "餐桌"];
 
+const SH_DISTRICT_NAMES = ["浦东新区", "黄浦区", "徐汇区", "长宁区", "静安区", "普陀区", "虹口区", "杨浦区", "闵行区", "宝山区", "嘉定区", "金山区", "松江区", "青浦区", "奉贤区", "崇明区"];
+const BED_TYPE_OPTIONS = ["一房", "二房", "三房", "单间", "多居室/其他"];
+/* 中性默认偏好：不内置任何个人限制条件（不限户型、不排除区、面积/租金/房龄/通勤门槛默认全关）。
+   老用户已保存的偏好由 normalizePreferences 兼容映射保留；新访客默认展示全部公开房源。 */
 const DEFAULT_PREFERENCES = {
-  min_area: 60,
-  two_bed_max_rent: 7000,
-  two_bed_warn_max_rent: 8000,
-  rent_exempt_bedrooms: ["一房", "单间"],
-  exclude_districts: ["闵行区"],
-  max_build_age_years: 10,
+  bedroom_types: [],
+  target_bedrooms: "不限",
+  min_area: 0,
+  max_area: 0,
+  rent_max_1br: null,
+  rent_max_2br: null,
+  rent_max_3br: null,
+  two_bed_max_rent: null,
+  exclude_districts: [],
+  max_build_age_years: 0,
+  commute_max_tier: 0,
   tier1_max_min: 40,
   tier2_max_min: 60,
   tier3_max_min: 80,
@@ -603,11 +658,17 @@ const DEFAULT_PREFERENCES = {
   tier2_max_km: 30,
   tier3_max_km: 40,
   commute_metric: "time",
-  gate_toggles: { area: true, rent: true, age: true },
-  target_bedrooms: "二房或三房",
+  gate_toggles: { area: false, rent: false, age: false, commute: false },
   base_data_trust: true,
-  big_two_exempt: true,
-  big_two_min_area: 100
+  big_two_exempt: false,
+  big_two_min_area: 100,
+  hide_ladder_price: false,
+  hide_talent_only: false,
+  push: {
+    enabled: false, serverchan_key: "",
+    notices: true, opps: true, gov_web: true,
+    gov_strict_numbers: true, gov_no_ssb: true
+  }
 };
 
 const state = {
@@ -721,7 +782,7 @@ function parseLngLat(s) {
 }
 /* 无高德 Key 或尚未算路时的工作地坐标兜底：让「直线距离粗排」真正生效（江上印用精确坐标，其余区级用近似中心） */
 const WORKPLACE_GEO_HINTS = [
-  { re: /江上印|内江路/, loc: "121.547301,31.280253", approx: false },
+  { re: /内江路/, loc: "121.547301,31.280253", approx: false },
   { re: /杨浦区/, loc: "121.5258,31.2595", approx: true },
   { re: /虹口区/, loc: "121.4918,31.2601", approx: true },
   { re: /黄浦区/, loc: "121.4844,31.2317", approx: true },
@@ -778,9 +839,9 @@ function jparse(v, def) {
 }
 function defaultAnonProfile() {
   return {
-    id: "loc_default", name: "杨浦·内江路（默认）", is_active: true,
-    workplace: "上海市杨浦区内江路（江上印项目）", current_rent: 3890, current_area: 66,
-    family: { adults: 2, children: 1, child_birth: "2025-10" },
+    id: "loc_default", name: "默认找房档案", is_active: true,
+    workplace: "", current_rent: null, current_area: null,
+    family: {},
     preferences: deepMerge(DEFAULT_PREFERENCES, {})
   };
 }
@@ -795,8 +856,147 @@ function normalizeSettingsRow(row) {
 function normalizeProfileRow(row) {
   if (!row) return null;
   const p = Object.assign({}, row);
-  p.preferences = deepMerge(DEFAULT_PREFERENCES, jparse(p.preferences, {}));
+  p.preferences = normalizePreferences(jparse(p.preferences, {}));
   return p;
+}
+
+/* ---------- 全站统一偏好规则引擎（页面筛选 / 预告 / 官方网页源共用） ---------- */
+function normalizePreferences(raw) {
+  const r = (raw && typeof raw === "object") ? raw : {};
+  const isLegacy = r.rent_max_2br === undefined &&
+    (r.two_bed_max_rent !== undefined || r.min_area !== undefined || r.target_bedrooms !== undefined);
+  const base = deepMerge(DEFAULT_PREFERENCES, r);
+  let beds;
+  if (Array.isArray(r.bedroom_types)) {
+    beds = r.bedroom_types.slice();
+  } else {
+    const t = String(r.target_bedrooms || "");
+    if (t === "二房或三房") beds = ["二房", "三房"];
+    else if (t === "二房") beds = ["二房"];
+    else if (t === "三房") beds = ["三房"];
+    else beds = [];
+  }
+  beds = beds.filter(function (b) { return BED_TYPE_OPTIONS.indexOf(b) >= 0; });
+  base.bedroom_types = beds;
+  base.target_bedrooms = !beds.length ? "不限" : (beds.length === 1 ? beds[0] : (beds.length === 2 && beds.indexOf("二房") >= 0 && beds.indexOf("三房") >= 0 ? "二房或三房" : "自定义"));
+  if (r.rent_max_2br !== undefined) base.rent_max_2br = numOrNull(r.rent_max_2br);
+  else base.rent_max_2br = numOrNull(r.two_bed_max_rent);
+  if (r.rent_max_3br !== undefined) base.rent_max_3br = numOrNull(r.rent_max_3br);
+  else base.rent_max_3br = numOrNull(r.two_bed_max_rent);
+  base.rent_max_1br = r.rent_max_1br !== undefined ? numOrNull(r.rent_max_1br) : null;
+  base.two_bed_max_rent = base.rent_max_2br;
+  base.min_area = numOrNull(base.min_area) || 0;
+  base.max_area = numOrNull(base.max_area) || 0;
+  base.max_build_age_years = numOrNull(base.max_build_age_years) || 0;
+  base.commute_max_tier = intOrNull(base.commute_max_tier) || 0;
+  base.big_two_min_area = numOrNull(base.big_two_min_area) || 100;
+  base.exclude_districts = Array.isArray(r.exclude_districts) ? r.exclude_districts.slice() : [];
+  const defaultGates = isLegacy ? { area: true, rent: true, age: true, commute: false } : DEFAULT_PREFERENCES.gate_toggles;
+  base.gate_toggles = deepMerge(defaultGates, (r.gate_toggles && typeof r.gate_toggles === "object") ? r.gate_toggles : {});
+  base.push = deepMerge(DEFAULT_PREFERENCES.push, (r.push && typeof r.push === "object") ? r.push : {});
+  return base;
+}
+function getUserPref() { return normalizePreferences((state.profile && state.profile.preferences) || {}); }
+function rentCapFor(bclass, pref) {
+  const bc = bclass || "多居室/其他";
+  let cap;
+  if (bc === "二房") cap = numOrNull(pref.rent_max_2br);
+  else if (bc === "一房" || bc === "单间") cap = numOrNull(pref.rent_max_1br);
+  else cap = numOrNull(pref.rent_max_3br);
+  return cap !== null && cap > 0 ? cap : null;
+}
+function districtExcluded(haystack, pref) {
+  const h = String(haystack || "");
+  if (!h) return false;
+  return (pref.exclude_districts || []).some(function (x) { return x && h.indexOf(x) >= 0; });
+}
+function bedTargetOk(bclass, pref) {
+  return !pref.bedroom_types.length || pref.bedroom_types.indexOf(bclass) >= 0;
+}
+/* 纯函数：对一条带户型/面积/租金/房龄/通勤字段的房源判定偏好门槛。
+   item: { district, bclass, areaLow, areaHigh, rentLow, rentHigh, builtYear, tierRank } */
+function matchRowPref(item, pref) {
+  const gates = pref.gate_toggles || {};
+  const bc = item.bclass || "多居室/其他";
+  const areaLow = numOrNull(item.areaLow), areaHigh = numOrNull(item.areaHigh);
+  const rentLow = numOrNull(item.rentLow), rentHigh = numOrNull(item.rentHigh);
+  const targetOk = bedTargetOk(bc, pref);
+  const excluded = districtExcluded(item.district, pref);
+  const minArea = Number(pref.min_area || 0), maxArea = Number(pref.max_area || 0);
+  let areaState = "ok", areaFailMsg = "";
+  if (gates.area) {
+    if (minArea > 0) {
+      if (areaLow !== null && areaLow >= minArea) areaState = "ok";
+      else if (areaHigh !== null && areaHigh < minArea) { areaState = "fail"; areaFailMsg = "面积低于 " + minArea + "㎡ 门槛"; }
+      else areaState = "cross";
+    }
+    if (maxArea > 0) {
+      if (areaLow !== null && areaLow > maxArea) { areaState = "fail"; areaFailMsg = "面积高于 " + maxArea + "㎡ 上限"; }
+      else if (areaHigh !== null && areaHigh > maxArea && areaState === "ok") areaState = "cross";
+    }
+  }
+  const rentCap = rentCapFor(bc, pref);
+  const bigTwoExempt = bc === "二房" && pref.big_two_exempt === true && areaLow !== null && areaLow >= (Number(pref.big_two_min_area) || 100);
+  let rentState = "ok";
+  if (gates.rent && rentCap !== null && !bigTwoExempt) {
+    if (rentLow !== null && rentLow > rentCap) rentState = "fail";
+    else if (rentLow !== null && rentHigh !== null && rentHigh > rentCap) rentState = "cross";
+    else if (rentLow === null) rentState = "cross";
+  }
+  const maxAge = Number(pref.max_build_age_years || 0);
+  const trust = pref.base_data_trust !== false;
+  const builtYear = numOrNull(item.builtYear);
+  let ageState = "unknown";
+  if (!gates.age || maxAge <= 0) ageState = "ok";
+  else if (builtYear !== null && builtYear > 0) ageState = ((new Date().getFullYear() - builtYear) <= maxAge) ? "ok" : "fail";
+  const cTier = Number(pref.commute_max_tier || 0);
+  let commutePass = true, commuteFailMsg = "";
+  if (gates.commute && cTier >= 1 && cTier <= 3) {
+    const tr = item.tierRank;
+    if (typeof tr === "number" && tr < 9 && tr > cTier - 0.5) {
+      commutePass = false;
+      commuteFailMsg = "通勤超 " + ["", "一", "二", "三"][cTier] + "档上限";
+    }
+  }
+  const ageOk = ageState !== "fail" && (ageState === "ok" || trust);
+  const coreOk = targetOk && !excluded && areaState === "ok" && rentState === "ok" && ageOk && commutePass;
+  const failReasons = [];
+  if (!targetOk) failReasons.push("非意向户型");
+  if (excluded) failReasons.push("属于排除区");
+  if (areaState === "fail") failReasons.push(areaFailMsg || "面积不符门槛");
+  if (rentState === "fail") failReasons.push("起租超 " + rentCap + " 元上限");
+  if (ageState === "fail") failReasons.push("房龄超 " + maxAge + " 年上限");
+  if (!commutePass) failReasons.push(commuteFailMsg);
+  return {
+    targetOk: targetOk, excluded: excluded, areaState: areaState, rentState: rentState,
+    ageState: ageState, commutePass: commutePass, rentCap: rentCap, minArea: minArea,
+    bigTwoExempt: gates.rent && bigTwoExempt, coreOk: coreOk, failReasons: failReasons
+  };
+}
+function prefSummaryText(pref) {
+  const g = pref.gate_toggles || {};
+  const parts = [];
+  parts.push(pref.bedroom_types.length ? "户型 " + pref.bedroom_types.join("/") : "不限户型");
+  if (g.area && (Number(pref.min_area) > 0 || Number(pref.max_area) > 0)) {
+    const a = Number(pref.min_area) > 0 ? "≥" + pref.min_area + "㎡" : "";
+    const b = Number(pref.max_area) > 0 ? "≤" + pref.max_area + "㎡" : "";
+    parts.push("面积 " + (a && b ? (pref.min_area + "–" + pref.max_area + "㎡") : (a || b)));
+  } else parts.push("面积不限");
+  if (g.rent) {
+    const caps = [];
+    const c1 = rentCapFor("一房", pref), c2 = rentCapFor("二房", pref), c3 = rentCapFor("三房", pref);
+    if (c1) caps.push("一房/单间≤" + c1);
+    if (c2) caps.push("二房≤" + c2 + (pref.big_two_exempt ? ("(≥" + pref.big_two_min_area + "㎡豁免)") : ""));
+    if (c3) caps.push("三房/其他≤" + c3);
+    parts.push(caps.length ? caps.join("，") + "元" : "租金不限");
+  } else parts.push("租金不限");
+  if (g.age && Number(pref.max_build_age_years) > 0) parts.push("房龄≤" + pref.max_build_age_years + "年" + (pref.base_data_trust !== false ? "(未核实放行)" : "(仅已核实)"));
+  else parts.push("房龄不限");
+  if (g.commute && Number(pref.commute_max_tier) > 0) parts.push("通勤最多" + pref.commute_max_tier + "档");
+  parts.push((pref.exclude_districts && pref.exclude_districts.length) ? "排除 " + pref.exclude_districts.join("、") : "不排除任何区");
+  if (pref.hide_ladder_price) parts.push("排除阶梯价");
+  if (pref.hide_talent_only) parts.push("排除人才公寓专属");
+  return parts.join(" ｜ ");
 }
 function loadAnonLocalState() {
   let profs = lsGet(LS_ANON_PROFILES, null);
@@ -880,7 +1080,8 @@ async function sbFetch(path, opts) {
   if (!resp.ok) {
     let m = (j && (j.msg || j.message || j.error_description || (typeof j.error === "string" ? j.error : null))) || ("HTTP " + resp.status);
     m = String(m);
-    if (/Invalid login credentials/i.test(m)) m = "邮箱或密码错误（首次使用请点「注册新账号」）";
+    if (/Invalid API key/i.test(m)) m = "云端同步配置 Key 失效（Invalid API key），请联系站长更新 config.js 中的 Supabase Key；免登录本机模式与偏好保存不受影响。";
+    else if (/Invalid login credentials/i.test(m)) m = "邮箱或密码错误（首次使用请点「注册新账号」）";
     else if (/User already registered|already been registered/i.test(m)) m = "该邮箱已注册，请直接点「登录」";
     else if (/Password should be/i.test(m)) m = "密码太短，至少需要 6 位";
     else if (/Email not confirmed/i.test(m)) m = "该邮箱尚未确认（请检查邮箱确认链接或联系管理员开启免确认）";
@@ -1162,9 +1363,8 @@ async function loadAll(opts) {
     rebuildBuildYears();
     syncAmapDest();
     if (!state.searchInited) {
-      const pref0 = deepMerge(DEFAULT_PREFERENCES, (state.profile && state.profile.preferences) || {});
-      $("sMinArea").value = pref0.min_area != null ? String(pref0.min_area) : "60";
-      $("sMaxRent").value = pref0.two_bed_max_rent != null ? String(pref0.two_bed_max_rent) : "7000";
+      syncSearchInputsToPref();
+      if ($("lHideLadder")) $("lHideLadder").checked = !!getUserPref().hide_ladder_price;
       state.searchInited = true;
     }
     evaluateAll();
@@ -1229,11 +1429,11 @@ async function loadCloudTablesIntoState() {
     const baseP = state.profile || defaultAnonProfile();
     const payload = {
       name: baseP.name || "我的保租房档案", is_active: true,
-      workplace: baseP.workplace || defaultAnonProfile().workplace,
-      current_rent: baseP.current_rent != null ? baseP.current_rent : 3890,
-      current_area: baseP.current_area != null ? baseP.current_area : 66,
-      family: baseP.family || { adults: 2, children: 1 },
-      preferences: deepMerge(DEFAULT_PREFERENCES, baseP.preferences || {})
+      workplace: baseP.workplace || "",
+      current_rent: baseP.current_rent != null ? baseP.current_rent : null,
+      current_area: baseP.current_area != null ? baseP.current_area : null,
+      family: baseP.family || {},
+      preferences: normalizePreferences(baseP.preferences || {})
     };
     const created = await sbInsert("profiles", payload);
     profs = (Array.isArray(created) ? created : []).map(normalizeProfileRow);
@@ -1427,7 +1627,6 @@ function computeCommuteTier(driveMin, driveKm, straightKm, pref, metric) {
 
 /* 预告卡片通勤：复用找房同一套工作地/缓存池/分档口径。
    已匹配随申办镜像的项目优先用 pid 坐标与驾车缓存；纯预告无精确坐标时按所在区中心直线粗估并明确标注。 */
-const SH_DISTRICT_NAMES = ["浦东新区", "黄浦区", "徐汇区", "长宁区", "静安区", "普陀区", "虹口区", "杨浦区", "闵行区", "宝山区", "嘉定区", "金山区", "松江区", "青浦区", "奉贤区", "崇明区"];
 function noticeAddrDistrict(n) {
   const text = String((n && n.projectAddress) || "") + " " + String((n && n.projectName) || "");
   for (const d of SH_DISTRICT_NAMES) { if (text.indexOf(d) >= 0) return d; }
@@ -1687,8 +1886,8 @@ function evaluateAll() {
   const p = state.profile;
   state.evaluated = [];
   if (!p) return;
-  const pref = deepMerge(DEFAULT_PREFERENCES, p.preferences || {});
-  const gates = deepMerge({ area: true, rent: true, age: true }, pref.gate_toggles || {});
+  const pref = getUserPref();
+  const maxAreaCfg = Number(pref.max_area || 0);
   // 房龄台账优先按随申办项目 ID 匹配，项目改名不丢核实结果
 
   const cache = (state.settings && state.settings.commute_cache) || {};
@@ -1718,41 +1917,11 @@ function evaluateAll() {
     const online = intOrNull(d.onlineFlatNum);
     const total = intOrNull(d.totalFlatNum);
 
-    const target = pref.target_bedrooms || "二房或三房";
-    const is2 = bc === "二房", is3 = bc === "三房";
-    const targetOk = target === "不限" || (target === "二房或三房" ? (is2 || is3) : (target === "三房" ? is3 : is2));
-    const excluded = (pref.exclude_districts || []).some(function (x) { return x && district.indexOf(x) >= 0; });
-
-    // 面积：以原文区间为准。下限≥门槛=ok；上限<门槛=fail；跨门槛=cross（需核实具体套型）
     const minArea = Number(pref.min_area || 0);
-    let areaState = "ok";
-    if (gates.area !== false) {
-      if (areaLow !== null && areaLow >= minArea) areaState = "ok";
-      else if (areaHigh !== null && areaHigh < minArea) areaState = "fail";
-      else areaState = "cross";
-    }
-    // 租金：按户型的房型判定；一房/单间走配置豁免；面积达标的大两房可配置豁免二房月租上限
-    const maxRent = Number(pref.two_bed_max_rent || 0);
-    const bigMinArea = Number(pref.big_two_min_area || 100);
-    const bigTwoExempt = bc === "二房" && pref.big_two_exempt !== false && areaLow !== null && areaLow >= bigMinArea;
-    const exemptArr = pref.rent_exempt_bedrooms || ["一房", "单间"];
-    const exempt = exemptArr.indexOf(bc) >= 0 || bigTwoExempt;
-    let rentState = "ok";
-    if (gates.rent !== false && !exempt) {
-      if (rentLow !== null && rentLow > maxRent) rentState = "fail";
-      else if (rentLow !== null && rentHigh !== null && rentHigh > maxRent) rentState = "cross";
-      else if (rentLow === null) rentState = "cross";
-      else rentState = "ok";
-    }
-    // 房龄
+    const trust = pref.base_data_trust !== false;
     const by = findBuildYear(pid, name);
     const builtYear = by ? Number(by.built_year) : null;
     const age = builtYear ? (curYear - builtYear) : null;
-    const maxAge = Number(pref.max_build_age_years || 0);
-    const trust = pref.base_data_trust !== false;
-    let ageState = "unknown";
-    if (gates.age === false) ageState = "ok";
-    else if (builtYear !== null) ageState = (curYear - builtYear <= maxAge) ? "ok" : "fail";
 
     // 实时余量
     let availState = "unknown";
@@ -1769,35 +1938,33 @@ function evaluateAll() {
     const tier = tierRes.tier, tierRank = tierRes.tierRank, tierEstimated = tierRes.tierEstimated, tierMode = tierRes.tierMode;
     const commuteOk = tierRank < 2;
     const commuteFar = tierRank >= 2 && tierRank < 9; // 「待算」(tierRank=9) 不算通勤较远，归入蹲守
-
-    const coreOk = targetOk && !excluded && areaState === "ok" && rentState === "ok" && ageState !== "fail" && (ageState === "ok" || trust);
+    const m = matchRowPref({ district: district, bclass: bc, areaLow: areaLow, areaHigh: areaHigh,
+      rentLow: rentLow, rentHigh: rentHigh, builtYear: builtYear, tierRank: tierRank }, pref);
+    const targetOk = m.targetOk, excluded = m.excluded, areaState = m.areaState, rentState = m.rentState, ageState = m.ageState;
+    const maxRent = m.rentCap, bigTwoExempt = m.bigTwoExempt;
+    const coreOk = m.coreOk;
     const watchReasons = [];
     if (availState === "zero") watchReasons.push("当前满租：可租 0 套" + (wait !== null ? "，轮候 " + wait + " 人" : ""));
     if (availState === "unknown") watchReasons.push("可租套数未标注，需电话/随申办核实");
-    if (areaState === "cross") watchReasons.push("面积区间 " + rangeTxt(areaLow, areaHigh, "㎡") + " 跨 " + minArea + "㎡ 门槛，需核实具体套型");
-    if (rentState === "cross") watchReasons.push("月租 " + rangeTxt(rentLow, rentHigh, " 元") + " 跨 " + maxRent + " 元门槛，需核实具体套型");
+    if (areaState === "cross") watchReasons.push("面积区间 " + rangeTxt(areaLow, areaHigh, "㎡") + " 跨面积门槛，需核实具体套型");
+    if (rentState === "cross") watchReasons.push(maxRent ? ("月租 " + rangeTxt(rentLow, rentHigh, " 元") + " 跨 " + maxRent + " 元门槛，需核实具体套型") : "租金原文未标注，跨门槛待核");
     if (ageState === "unknown" && !trust) watchReasons.push("房龄未核实（未启用线索放行）");
+    if (!m.commutePass) watchReasons.push("通勤超出偏好硬上限");
     if (tier === "待算") watchReasons.push("通勤未算（缺少工作地坐标或项目坐标）");
 
     let status = "other";
-    if (!targetOk || excluded) status = "other";
-    else if (!coreOk) status = "other";
+    if (!coreOk) status = "other";
     else if (commuteFar) status = "bg";
     else if (availState === "pos" && commuteOk && watchReasons.length === 0) status = "ready";
     else status = "watch";
 
     let diffLow = null, diffHigh = null;
-    if (rentLow !== null) diffLow = Math.round(rentLow - baseRent);
-    if (rentHigh !== null) diffHigh = Math.round(rentHigh - baseRent);
+    if (rentLow !== null && baseRent > 0) diffLow = Math.round(rentLow - baseRent);
+    if (rentHigh !== null && baseRent > 0) diffHigh = Math.round(rentHigh - baseRent);
 
     const planIds = localPhotos(d.planFiles || []);
     const imageIds = localPhotos(d.imageFiles || []);
-    const failReasons = [];
-    if (!targetOk) failReasons.push("非意向户型");
-    if (excluded) failReasons.push("属于排除区");
-    if (areaState === "fail") failReasons.push("面积低于 " + minArea + "㎡ 门槛");
-    if (rentState === "fail") failReasons.push("起租超 " + maxRent + " 元上限");
-    if (ageState === "fail") failReasons.push("房龄超 " + maxAge + " 年上限");
+    const failReasons = m.failReasons;
     const fsTxt = ((state.deltaData && state.deltaData.project_first_seen) || {})[pid] || "";
     const fsMs = fsTxt ? parseTsMs(fsTxt) : null;
     const firstSeenDays = fsMs !== null ? Math.max(0, (nowMs - fsMs) / 86400000) : null;
@@ -1848,18 +2015,10 @@ function activeBaseSnapAt() {
 }
 function removedAsItem(r) {
   const bc = r.bclass || inferBClass(r.layout);
-  const p = state.profile || {};
-  const pref = deepMerge(DEFAULT_PREFERENCES, p.preferences || {});
-  const t = pref.target_bedrooms || "二房或三房";
-  const is2 = bc === "二房", is3 = bc === "三房";
-  const targetOk = t === "不限" || (t === "二房或三房" ? (is2 || is3) : (t === "三房" ? is3 : is2));
-  const excluded = (pref.exclude_districts || []).some(function (x) { return x && String(r.district || "").indexOf(x) >= 0; });
-  const minArea = Number(pref.min_area || 0);
+  const pref = getUserPref();
   const areaLow = numOrNull(r.areaLow), areaHigh = numOrNull(r.areaHigh);
-  let areaState = "ok";
-  if (areaLow !== null && areaLow >= minArea) areaState = "ok";
-  else if (areaHigh !== null && areaHigh < minArea) areaState = "fail";
-  else areaState = "cross";
+  const mr = matchRowPref({ district: String(r.district || ""), bclass: bc, areaLow: areaLow, areaHigh: areaHigh }, pref);
+  const targetOk = mr.targetOk, excluded = mr.excluded, areaState = mr.areaState;
   return {
     key: r.key, pid: String(r.pid || ""), project: r.project || "未标注", district: r.district || "",
     layout: r.layout || "", bclass: bc, areaLow: areaLow, areaHigh: areaHigh,
@@ -1975,7 +2134,7 @@ function rentTxt(x) {
   return "¥" + rangeTxt(x.rentLow, x.rentHigh, "");
 }
 function diffText(x) {
-  if (x.rentLow === null) return "—";
+  if (x.rentLow === null || x.diffLow === null || x.diffLow === undefined || isNaN(x.diffLow)) return "—";
   let s = (x.diffLow >= 0 ? "+" : "") + x.diffLow;
   if (x.diffHigh !== null && x.diffHigh !== x.diffLow) s += "～" + (x.diffHigh >= 0 ? "+" : "") + x.diffHigh;
   return s + " 元/月";
@@ -2001,7 +2160,7 @@ function renderItemCard(x, extra) {
   const newBadge = (extra2.newBadge ? ' <span class="badge solid">' + esc(extra2.newBadge) + '</span>' : '') +
     (x.isRecentLaunch ? ' <span class="badge solid" title="首次进入监控库时间：' + esc(x.projectFirstSeen || "") + '">新上线 ' + esc((x.projectFirstSeen || "").slice(5, 10)) + '</span>' : '') +
     (x.isLowHeatOld ? ' <span class="badge warn" title="非近期新上线项目，但可租>0且轮候≤3人：长期没人抢可能有租金/户型等硬伤，建议电话核实">低轮候·留意硬伤</span>' : '') +
-    (projectHasQnaj(x.pid) ? ' <span class="badge warn" title="该项目带随申办“新青年就业安居”标签，部分低价房源可能绑定青年人才补贴资格（你无此补贴），点击详情核实普通房源价格">含青年安居标签</span>' : '') +
+    (projectHasQnaj(x.pid) ? ' <span class="badge warn" title="该项目带随申办“新青年就业安居”标签，部分低价房源可能绑定青年人才补贴资格，请核实本人补贴资格与普通房源价格">含青年安居标签</span>' : '') +
     (x.bigTwoExempt ? ' <span class="badge info" title="面积达到大两房豁免门槛，不按二房月租上限拦截">大两房豁免租金</span>' : '');
   return '<div class="item ' + cls + '">' +
     '<div class="item-head">' + photo +
@@ -2010,7 +2169,7 @@ function renderItemCard(x, extra) {
         '<span class="badge">' + esc(x.bclass || x.layout) + '</span>' + newBadge +
       '</div>' +
       '<div class="item-meta">' + esc(x.district) + ' · ' + esc(x.layout) + ' · 面积 <b>' + esc(areaTxt(x)) + '</b> · 月租 <b class="item-price">' + esc(rentTxt(x)) + '</b>' +
-        (x.rentLow === null ? '' : ' · 较现住 <b>' + esc(diffText(x)) + '</b>') + '</div>' +
+        (x.diffLow === null || x.diffLow === undefined || isNaN(x.diffLow) ? '' : ' · 较现住 <b>' + esc(diffText(x)) + '</b>') + '</div>' +
       '<div class="item-facts">' +
         '<span>' + (x.status === "removed" ? "<i>已下架</i>" : fetchTimeTag(x.liveAt)) + ' 可租 <b>' + (x.avail === null ? "—" : x.avail) + '</b> 套 · 轮候 <b>' + (x.wait === null ? "—" : x.wait) + '</b> 人 · 在线 <b>' + (x.online === null ? "—" : x.online) + '</b> 套</span>' +
         '<span><i>通勤</i> ' + commuteTxt(x) + '</span>' +
@@ -2102,7 +2261,7 @@ function renderRec() {
   const cv = getCommuteView(pref);
   const s = state.settings || {};
   const meta = state.snapMeta || s.base_data_meta || {};
-  $("activeProfileLabel").textContent = (p.name || "") + " · " + (p.workplace || "");
+  $("activeProfileLabel").textContent = (p.name || "我的档案") + (p.workplace ? (" · " + p.workplace) : " · 未设工作地");
   const titles = {
     leak: "近期上线捡漏（近 14 天新上线项目 · 门槛过线且有房）",
     big: "项目大变化（0→有房 / 放量 / 降价 / 轮候降，仅显示当前有房）",
@@ -2114,8 +2273,7 @@ function renderRec() {
   $("recTitle").textContent = titles[state.recMode] || "推荐";
   $("heroSub").innerHTML = '快照 <b>' + esc(state.snapCur) + '</b> · 异动默认对比 <b>' + esc(state.snapPrev || "无") + '</b>' +
     ' · 覆盖 <b>' + (meta.projects || Object.keys(state.projects).length) + '</b> 项目 / <b>' + state.evaluated.length + '</b> 户型（已排除 ' + esc((pref.exclude_districts || []).join("、") || "无") + '）' +
-    ' ｜ 门槛：' + esc(pref.target_bedrooms) + ' · ≥' + pref.min_area + '㎡ · 二/三房≤' + pref.two_bed_max_rent + '元' +
-    (pref.big_two_exempt !== false ? '（大两房≥' + (pref.big_two_min_area || 100) + '㎡豁免）' : '') + ' · 房龄≤' + pref.max_build_age_years + '年';
+    ' ｜ 偏好：' + esc(prefSummaryText(pref)) + ' <button type="button" data-act="go-settings" style="padding:1px 7px;font-size:12px;margin-left:4px">改偏好</button>';
 
   // 预告概览提示（让用户在推荐页也能感知预告频道）
   const ns = noticeStats();
@@ -2188,8 +2346,6 @@ function renderRec() {
 /* ---------- 渲染：找房 ---------- */
 function districtMatch(x, sel) {
   if (!sel) return true;
-  if (sel === "__t1") return T1_DISTRICTS.indexOf(x.district) >= 0;
-  if (sel === "__t2") return T2_DISTRICTS.indexOf(x.district) >= 0;
   return x.district === sel;
 }
 function filteredSearch() {
@@ -2204,7 +2360,8 @@ function filteredSearch() {
   const rows = state.evaluated.filter(function (x) {
     if (x.excluded) return false;
     if (!districtMatch(x, dist)) return false;
-    if (bed && x.bclass !== bed) return false;
+    if (bed === "__pref") { if (!bedTargetOk(x.bclass, getUserPref())) return false; }
+    else if (bed && x.bclass !== bed) return false;
     if (minArea) {
       const av = areaRule === "high" ? (x.areaHigh === null ? x.areaLow : x.areaHigh) : (x.areaLow === null ? x.areaHigh : x.areaLow);
       if (av === null || av < minArea) return false;
@@ -2236,7 +2393,7 @@ function renderSearch() {
   const ruleV = ($("sAreaRule") && $("sAreaRule").value) || "low";
   $("searchNote").textContent = (rows.length > cap ? "当前筛选共 " + rows.length + " 条，表格仅显示前 " + cap + " 条（导出 CSV 为全部）。" : "") +
     " " + (ruleV === "high" ? "面积按区间上限≥门槛筛选（含跨门槛区间）" : "面积按区间下限≥门槛筛选（与推荐口径一致）") +
-    "；月租按起租价筛选；已按档案排除区过滤（在「设置」修改排除区可调整）。点击行看详情。";
+    "；月租按起租价筛选；排除区由「设置」页偏好控制（当前排除：" + esc((getUserPref().exclude_districts || []).join("、") || "无") + "），上方输入框为当页临时微调。点击行看详情。";
 }
 
 /* ---------- 渲染：异动 ---------- */
@@ -2269,7 +2426,8 @@ function renderChanges() {
       warnBox.innerHTML = '';
     }
   }
-  $("chgFocusLabel").textContent = "只看目标户型且面积未明显低于 " + (deepMerge(DEFAULT_PREFERENCES, (state.profile && state.profile.preferences) || {}).min_area || 0) + "㎡";
+  const pFocus = getUserPref();
+  $("chgFocusLabel").textContent = "只看符合意向户型/排除区且面积未明显低于门槛" + (pFocus.gate_toggles.area && pFocus.min_area > 0 ? ("（≥" + pFocus.min_area + "㎡）") : "");
   const stats = [
     ["新上架", a.added || 0], ["可租增加", a.rentUp || 0], ["0→有房", a.zeroToPos || 0], ["可租减少", a.rentDown || 0],
     ["租金变动", a.rentChanged || 0], ["轮候变动", a.turnChanged || 0], ["下架(原可租>0)", a.removed || 0]
@@ -2281,7 +2439,7 @@ function renderChanges() {
   const availOnly = $("chgAvailOnly").checked;
   const list = state.changes.list.filter(function (c) {
     const x = c.item;
-    if (focus && !(x.targetOk && !x.excluded && x.areaState !== "fail")) return false;
+    if (focus && !(x.targetOk && !x.excluded && x.areaState !== "fail" && x.rentState !== "fail" && x.ageState !== "fail")) return false;
     if (availOnly && !(c.type === "added" || c.type === "avail_up" || c.type === "avail_down" || c.type === "removed")) return false;
     return true;
   });
@@ -2427,21 +2585,31 @@ function noticeSsbSummary(n) {
     }
   }
   if (!pid) return null;
-  const pref = deepMerge(DEFAULT_PREFERENCES, (state.profile && state.profile.preferences) || {});
-  const minArea = Number(pref.min_area || 60), maxRent = Number(pref.two_bed_max_rent || 7000);
-  const bigMinArea = Number(pref.big_two_min_area || 100);
-  const excl = pref.exclude_districts || [];
+  const pref = getUserPref();
   const pj = state.projects[pid] || {};
   const district = pj.projectDistrict || "";
-  const exclDist = excl.some(function (x) { return x && district.indexOf(x) >= 0; });
+  const by = findBuildYear(pid, pj.projectName || "");
+  const byVal = by ? Number(by.built_year) : null;
+  const tierMap = state._pidTierMap || {};
+  const tierR = Object.prototype.hasOwnProperty.call(tierMap, pid) ? tierMap[pid] : 9;
   let avail = 0, wait = 0, total = 0, doors = 0, avail2 = 0, wait2 = 0, otherAvail = 0;
   const br = [];
+  let fitPref = 0, fitAvailDoors = 0;
   (state.rawDt || []).forEach(function (r) {
     if (String(r.project_key) !== pid) return;
     doors++;
     const d = r.detail_json || {};
     const a = Number(d.rentFlatNum) || 0, w = Number(d.turnPersonNum) || 0;
     avail += a; wait += w; total += Number(d.totalFlatNum) || 0;
+    const bcR = r.bedroom_class || inferBClass(r.layout);
+    const mp = matchRowPref({ district: district, bclass: bcR,
+      areaLow: numOrNull(d.areaLow), areaHigh: numOrNull(d.areaHigh),
+      rentLow: numOrNull(d.rentLow), rentHigh: numOrNull(d.rentHigh),
+      builtYear: byVal, tierRank: tierR }, pref);
+    if (mp.coreOk) {
+      fitAvailDoors++;
+      if (a > 0) fitPref += a;
+    }
     if (isSecondBrRow(r)) {
       avail2 += a; wait2 += w;
       const al = numOrNull(d.areaLow), ah = numOrNull(d.areaHigh);
@@ -2458,16 +2626,9 @@ function noticeSsbSummary(n) {
     if (!vals.length) return null;
     return isMin ? Math.min.apply(null, vals) : Math.max.apply(null, vals);
   }
-  let fit2 = 0;
-  live.forEach(function (x) {
-    const areaOk = x.al !== null && x.al >= minArea && !(x.ah !== null && x.ah < minArea);
-    const bigEx = x.al !== null && x.al >= bigMinArea;
-    const rentOk = (x.rl !== null && x.rl <= maxRent) || bigEx;
-    if (areaOk && rentOk && !exclDist) fit2 += x.a;
-  });
   return {
     pid: pid, doors: doors, avail: avail, wait: wait, total: total,
-    avail2: avail2, wait2: wait2, otherAvail: otherAvail, fit2: fit2,
+    avail2: avail2, wait2: wait2, otherAvail: otherAvail, fitPref: fitPref, fitAvailDoors: fitAvailDoors,
     areaLow: mm(function (x) { return x.al; }, true), areaHigh: mm(function (x) { return x.ah; }, false),
     rentLow: mm(function (x) { return x.rl; }, true), rentHigh: mm(function (x) { return x.rh; }, false),
     liveScope: live.length > 0,
@@ -2483,18 +2644,21 @@ function noticeArchived(n) {
 }
 function renderNotices() {
   const ex = state.extras || {};
-  const pref = deepMerge(DEFAULT_PREFERENCES, (state.profile && state.profile.preferences) || {});
+  const pref = getUserPref();
   const excl = pref.exclude_districts || [];
   const q = ($("lQ") && $("lQ").value || "").trim().toLowerCase();
   const onlyNew = $("lOnlyNew") ? $("lOnlyNew").checked : true;
   const recentOnly = $("lRecent7") ? $("lRecent7").checked : false;
   const hideLadder = $("lHideLadder") ? $("lHideLadder").checked : false;
   const noExclude = $("lNoExclude") ? $("lNoExclude").checked : true;
+  const tierMap = {};
+  (state.evaluated || []).forEach(function (x) { if (x.pid && tierMap[x.pid] === undefined) tierMap[x.pid] = x.tierRank; });
+  state._pidTierMap = tierMap;
   let list = (ex.notices || []).slice();
   if (onlyNew) list = list.filter(function (n) { return n.status === "待供应" || n.status === "在建" || n.status === "供应预告" || !n.status; });
   if (recentOnly) list = list.filter(isNoticeRecent7);
-  if (hideLadder) list = list.filter(function (n) { return !(n.source === "lease_home_pd" && (n.ladder || isLadderPriceText(n.planRentLevel))); });
-  if (noExclude && excl.length) list = list.filter(function (n) { const d = noticeDistrict(n); return !d || excl.indexOf(d) < 0; });
+  if (pref.hide_ladder_price || hideLadder) list = list.filter(function (n) { return !(n.source === "lease_home_pd" && (n.ladder || isLadderPriceText(n.planRentLevel))); });
+  if (noExclude && excl.length) list = list.filter(function (n) { const d = noticeDistrict(n); return !districtExcluded(d + " " + (n.projectAddress || ""), pref); });
   if (q) list = list.filter(function (n) {
     return [n.projectName, n.projectAddress, n.layout, n.planSupplyDate, n.status].join(" ").toLowerCase().indexOf(q) >= 0;
   });
@@ -2535,7 +2699,7 @@ function renderNotices() {
   list.forEach(function (n) {
     const lv = n._live;
     if (n._archived) { groups.done.push(n); return; }
-    if (lv && lv.avail2 > 0) { groups.pick.push(n); return; }
+    if (lv && lv.fitPref > 0) { groups.pick.push(n); return; }
     if (lv) { groups.done.push(n); return; }
     groups.fresh.push(n);
   });
@@ -2545,18 +2709,17 @@ function renderNotices() {
     if (na !== nb) return nb - na;
     return String(b.first_seen || "").localeCompare(String(a.first_seen || "")) || (dateSortKey(b.publishDate) - dateSortKey(a.publishDate));
   });
-  // 捡漏组：先看符合面积/租金硬门槛的可租二房数，再看通勤档与二房可租量
+  // 捡漏组：按符合当前偏好的可租套数优先，再按通勤档
   groups.pick.sort(function (a, b) {
-    const fa = (a._live && a._live.fit2) || 0, fb = (b._live && b._live.fit2) || 0;
-    const ta = (fa > 0 ? 0 : 1), tb = (fb > 0 ? 0 : 1);
-    if (ta !== tb) return ta - tb;
+    const fb = (b._live && b._live.fitPref) || 0, fa = (a._live && a._live.fitPref) || 0;
     const ra = a._commute ? a._commute.tierRank : 9, rb = b._commute ? b._commute.tierRank : 9;
-    return ra - rb || fb - fa || ((b._live && b._live.avail2) || 0) - ((a._live && a._live.avail2) || 0);
+    return fb - fa || ra - rb;
   });
 
   const ns = ex.notice_stats || {};
   if ($("noticeSummary")) {
-    let shtml = '本页实时归并：<b>' + groups.fresh.length + '</b> 条未上随申办线索 · <b style="color:var(--ok)">' + groups.pick.length + '</b> 个已上架随申办二房可租 · <b>' + groups.done.length + '</b> 条已上架满租/过期/下架（已折叠）';
+    let shtml = '本页实时归并：<b>' + groups.fresh.length + '</b> 条未上随申办线索 · <b style="color:var(--ok)">' + groups.pick.length + '</b> 个已上架且符合你的偏好有可租 · <b>' + groups.done.length + '</b> 条在架但不符合偏好门槛或满租/过期/下架（折叠）' +
+      '<br><span class="note">当前偏好口径：' + esc(prefSummaryText(pref)) + '</span>';
     if (ns.pd_total !== undefined) {
       shtml += '<br><span class="note">口径：随申办原生供应公告 ' + ns.ssb_native + ' 条（计划日均已过，已并入随申办详情核对）；明珠待供应/在建 ' + ns.pd_total + ' 个，其中 ' + ns.pd_mirrored + ' 个已挂随申办、' + ns.pd_unlisted + ' 个未在随申办匹配到。</span>';
     }
@@ -2594,14 +2757,9 @@ function renderNotices() {
       const pdSt = String(((state.pdMap || {})[String(n.pid)] || {}).listing_status || "已下架");
       liveBadge = ' <span class="badge danger">' + esc(pdSt.indexOf("已下架") === 0 ? "已下架" : "明珠渠道：" + pdSt) + "</span>";
     } else if (lv) {
-      if (lv.avail2 > 0) {
-        liveBadge = ' <span class="badge solid" style="background:var(--ok);color:#08131f">二房可租 ' + lv.avail2 + " 套</span>" +
-          (lv.wait2 ? '<span class="badge">二房轮候 ' + lv.wait2 + " 人</span>" : '<span class="badge">二房轮候 0</span>') +
-          (lv.otherAvail > 0 ? '<span class="note">（另有一/三房等非二房可租 ' + lv.otherAvail + " 套）</span>" : "");
-      } else {
-        liveBadge = ' <span class="badge">二房可租 0' + (lv.wait2 ? " · 二房轮候 " + lv.wait2 + " 人" : "") + "</span>" +
-          (lv.otherAvail > 0 ? '<span class="note">（当前可租 ' + lv.otherAvail + " 套为一房/三房等其他户型）</span>" : "");
-      }
+      liveBadge = ' <span class="badge">全店可租 ' + lv.avail + " 套</span>" +
+        (lv.fitPref > 0 ? (' <span class="badge solid" style="background:var(--ok);color:#08131f">符合偏好可租 ' + lv.fitPref + " 套</span>") : (lv.avail > 0 ? ' <span class="badge warn">可租不符合当前偏好门槛</span>' : "")) +
+        (lv.wait ? '<span class="badge">轮候 ' + lv.wait + " 人</span>" : "");
     } else if (n.source === "lease_home_pd") {
       sourceBadge = '<span class="badge">浦东人才安居来源·未上随申办</span>';
     }
@@ -2622,18 +2780,15 @@ function renderNotices() {
       const scopeLabel = lv.liveScope ? "当前可租二房" : "该盘二房";
       const aTxt = lv.areaLow !== null ? rangeTxt(lv.areaLow, lv.areaHigh, "㎡") : "面积未标";
       const rTxt = lv.rentLow !== null ? rangeTxt(lv.rentLow, lv.rentHigh, " 元/月") : "租金未标";
-      const fitTxt = lv.avail2 > 0
-        ? (lv.fit2 > 0 ? '<span class="badge solid" style="background:var(--ok);color:#08131f">符合面积/租金门槛 ' + lv.fit2 + " 套</span>" : '<span class="badge warn">可租二房跨面积/租金门槛，需挑套型</span>')
-        : "";
-      detailLine = nmLine + '<div class="item-meta">' + scopeLabel + ' 面积 <b>' + esc(aTxt) + '</b> ｜ 月租 <b>' + esc(rTxt) + '</b> ' + fitTxt +
-        (lv.qnaj ? '<br><span class="note" style="color:#b45309">提示：该盘含“新青年就业安居”标签，你无青年人才补贴，若遇补贴低价请按普通房源核实。</span>' : "") + '</div>';
+      detailLine = nmLine + '<div class="item-meta">' + scopeLabel + ' 面积 <b>' + esc(aTxt) + '</b> ｜ 月租 <b>' + esc(rTxt) + '</b>' +
+        (lv.qnaj ? '<br><span class="note" style="color:#b45309">提示：该盘含“新青年就业安居”标签，部分房源可能绑定青年补贴资格，请核实本人资格与普通备案价。</span>' : "") + '</div>';
     }
     let rentLine = "";
     if (lv) {
-      if (n._ladder) rentLine = '<div class="note">价格以随申办挂牌口径为准（明珠侧人才安居参考价不直接对应你）；电话可核实当期批次。</div>';
+      if (n._ladder) rentLine = '<div class="note">价格以随申办挂牌口径为准（明珠侧人才安居参考价与随申办口径不同）；电话可核实当期批次。</div>';
     } else if (n.planRentLevel) {
       if (n._ladder) {
-        rentLine = '<div class="note" style="color:#b45309">参考价（阶梯补贴口径，非普通备案价）：' + esc(String(n.planRentLevel).slice(0, 120)) + '<br>提示：你无浦东青年公寓补贴，此价不能直接当成交价；若后续开普通保租房批次，备案价请电话核实。</div>';
+        rentLine = '<div class="note" style="color:#b45309">参考价（阶梯补贴口径，非普通备案价）：' + esc(String(n.planRentLevel).slice(0, 120)) + '<br>提示：这是首年/阶梯补贴参考价而非普通备案价，请核实自身补贴资格；普通保租房批次备案价请电话核实。</div>';
       } else {
         rentLine = '<div class="note">参考租金 ' + esc(String(n.planRentLevel).slice(0, 120)) + "</div>";
       }
@@ -2665,23 +2820,48 @@ function renderNotices() {
   }
   let html = groupTitle("g-fresh", "🆕", "未上随申办 / 预供应线索（按首次发现时间排序）", groups.fresh) +
     groups.fresh.map(noticeCard).join("") +
-    groupTitle("g-pick", "🟢", "已上架随申办 · 二房当前有可租（捡漏）", groups.pick) +
+    groupTitle("g-pick", "🟢", "已上架随申办 · 符合你的偏好且有可租", groups.pick) +
     groups.pick.map(noticeCard).join("");
   if (!onlyNew) {
-    html += groupTitle("g-done", "⚪", "已上架但二房可租为 0、已过供应日或下架", groups.done);
+    html += groupTitle("g-done", "⚪", "已上架但不符合当前偏好可租门槛、满租、已过供应日或下架", groups.done);
     if (groups.done.length) {
       html += '<details class="notice-fold"><summary>展开 ' + groups.done.length + " 条</summary>" +
         groups.done.map(noticeCard).join("") + "</details>";
     }
   } else if (groups.done.length) {
     html += '<div class="note" style="margin:6px 0">另有 <b>' + groups.done.length +
-      '</b> 条已上架但二房当前可租为 0、已过供应日或下架；取消上方「只看待供应 / 在建」可展开核对。</div>';
+      '</b> 条已上架但不符合当前偏好可租门槛（或满租/已过供应日/下架）；取消上方「只看待供应 / 在建」可展开核对。</div>';
   }
   $("noticeList").innerHTML = html ||
     '<div class="note">当前筛选下暂无预告。可取消「只看近 7 天新发现」或调整筛选条件查看全部供应公告。</div>';
   renderWebSources();
 }
 
+/* 官方月度表（仅披露二房原文面积与折算租金）按当前用户偏好判定 */
+function matchMonthlyPref(r, pref) {
+  const hay = (r.district || "") + " " + (r.addr || "") + " " + (r.org || "");
+  const mp = matchRowPref({ district: hay, bclass: "二房", areaLow: r.area_low, areaHigh: r.area_high,
+    rentLow: r.rent_est_low, rentHigh: r.rent_est_high }, pref);
+  const bedMatch = !pref.bedroom_types.length || pref.bedroom_types.indexOf("二房") >= 0;
+  const fit = !mp.excluded && bedMatch && mp.coreOk;
+  const reasons = mp.failReasons.slice();
+  if (!bedMatch) reasons.push("偏好未选二房（原表仅二房口径）");
+  return { fit: fit, reasons: reasons };
+}
+function matchLeadPref(l, pref) {
+  const hay = (l.district || "") + " " + (l.addr || "") + " " + (l.title || "");
+  const mp = matchRowPref({ district: hay, bclass: "二房", areaLow: l.area_low, areaHigh: l.area_high,
+    rentLow: l.rent_low, rentHigh: l.rent_high }, pref);
+  const ladderEx = !!(pref.hide_ladder_price && l.subsidy_price);
+  const talentEx = !!(pref.hide_talent_only && l.talent_only);
+  const bedMatch = !pref.bedroom_types.length || pref.bedroom_types.indexOf("二房") >= 0;
+  const fit = !mp.excluded && !ladderEx && !talentEx && bedMatch && mp.coreOk;
+  const reasons = mp.failReasons.slice();
+  if (ladderEx) reasons.push("含首年/阶梯补贴价");
+  if (talentEx) reasons.push("人才公寓专属口径");
+  if (!bedMatch) reasons.push("偏好未选二房（当前线索仅提取到二房数值）");
+  return { fit: fit, reasons: reasons };
+}
 function renderWebSources() {
   const box = $("wsLeads");
   if (!box) return;
@@ -2695,21 +2875,28 @@ function renderWebSources() {
     if (mBox) mBox.innerHTML = "";
     return;
   }
+  const pref = getUserPref();
   const onlyFit = !!(($("wsOnlyFit") || {}).checked);
   const m = ws.monthly || {};
   const mRowsAll = m.rows || [];
-  const mRows = onlyFit ? mRowsAll.filter(r => r.fit) : mRowsAll;
+  const mEval = mRowsAll.map(function (r) { return { r: r, m: matchMonthlyPref(r, pref) }; });
   const leadsAll = ws.leads || [];
-  const leads = onlyFit ? leadsAll.filter(l => l.fit) : leadsAll;
+  const lEval = leadsAll.map(function (l) { return { l: l, m: matchLeadPref(l, pref) }; });
+  const mFitCnt = mEval.filter(function (x) { return x.m.fit; }).length;
+  const lFitCnt = lEval.filter(function (x) { return x.m.fit; }).length;
+  const mRows = onlyFit ? mEval.filter(function (x) { return x.m.fit; }).map(function (x) { return x.r; }) : mRowsAll;
+  const leads = onlyFit ? lEval.filter(function (x) { return x.m.fit; }).map(function (x) { return x.l; }) : leadsAll;
   $("wsBadge").textContent = String(mRows.length + leads.length);
   $("wsLeadsBadge").textContent = String(leads.length);
 
   let sHtml = "数据更新时间：<b>" + esc(ws.generated_at || "—") + "</b> ｜ 覆盖来源：" + esc((ws.scanned_sources || []).join("、") || "—");
   if (m.publish_date) {
     sHtml += '<br>市筹月度表：<b>' + esc(m.publish_date) + '</b> 发布' + (m.data_cutoff ? '（' + esc(m.data_cutoff) + '）' : '') +
-      '，原文共 ' + mRowsAll.length + ' 个项目，其中符合二房门槛 ' + (m.fit_count || 0) + ' 个' +
+      '，原文共 ' + mRowsAll.length + ' 个项目，其中 <b>按你当前偏好匹配 ' + mFitCnt + ' 个</b>' +
+      '；官网线索原文共 ' + leadsAll.length + ' 条，<b>按你当前偏好匹配 ' + lFitCnt + ' 条</b>' +
       (m.url ? ' · <a href="' + esc(m.url) + '" target="_blank" rel="noopener">市房管局原表 ↗</a>' : '');
   }
+  sHtml += '<br><span class="note">你的当前偏好：' + esc(prefSummaryText(pref)) + '</span> <button type="button" class="btn" data-ws-go-settings="1" style="padding:1px 8px;font-size:12px">去设置修改</button>';
   if (m.stale) {
     sHtml += ' <span class="badge warn">官网暂取失败·展示缓存（采集于 ' + esc(m.cache_at || "未知") + '）</span>';
   }
@@ -2718,9 +2905,10 @@ function renderWebSources() {
   }
   $("wsSummary").innerHTML = sHtml;
 
-  const leadHtml = leads.map(l => {
+  const leadHtml = leads.map(function (l) {
+    const lm = matchLeadPref(l, pref);
     let badges = '<span class="badge info">' + esc(l.district || "区待核") + '</span>';
-    if (l.fit) badges += ' <span class="badge solid">符合二房门槛</span>';
+    badges += lm.fit ? ' <span class="badge solid">符合我的偏好</span>' : (' <span class="badge" title="' + esc(lm.reasons.join("；")) + '">不符偏好门槛</span>');
     if (l.on_ssb) badges += ' <span class="badge ok">疑似已上随申办</span>';
     if (l.subsidy_price) badges += ' <span class="badge warn">含补贴/阶梯价表述</span>';
     if (l.talent_only) badges += ' <span class="badge warn">涉人才/青年公寓口径</span>';
@@ -2730,8 +2918,9 @@ function renderWebSources() {
     const rentS = (l.rent_low != null)
       ? "¥" + ((l.rent_high && l.rent_high !== l.rent_low) ? (l.rent_low + "–" + l.rent_high) : String(l.rent_low)) + "/月（原文二房）"
       : "原文未单列二房月租";
-    const evs = (l.evidence || []).slice(0, 3).map(ev =>
-      '<div class="note" style="margin:2px 0">原文：“' + esc(ev) + '”</div>').join("");
+    const evs = (l.evidence || []).slice(0, 3).map(function (ev) {
+      return '<div class="note" style="margin:2px 0">原文：“' + esc(ev) + '”</div>';
+    }).join("");
     const telDigits = (l.tels || [])[0] || "";
     return '<div class="notice-card" style="cursor:default">' +
       '<div class="row" style="flex-wrap:wrap;align-items:center;gap:6px"><b>' + esc(l.title) + '</b> ' + badges + '</div>' +
@@ -2746,14 +2935,15 @@ function renderWebSources() {
       '</div></div>';
   }).join("");
   box.innerHTML = leadHtml || ('<div class="note">' +
-    (onlyFit ? '当前没有满足硬门槛（二房原文面积/月租齐全且达标）的官网新线索；上方月度表或取消勾选可查看其他线索。' : '近一年未检索到标题含明确供给信号的官网报道，下一轮继续扫描。') + '</div>');
+    (onlyFit ? '当前没有符合你偏好的官网线索；取消勾选或去「设置」调整偏好可查看全部线索。' : '近一年未检索到标题含明确供给信号的官网报道，下一轮继续扫描。') + '</div>');
 
   if (mBox) {
     $("wsMonthlySummary").textContent = "② 市筹公租房月度官方表（" + (m.publish_date || "—") + " 发布" +
       (m.data_cutoff ? "，" + m.data_cutoff : "") + "）· 当前显示 " + mRows.length + " / 共 " + mRowsAll.length + " 个项目";
-    const rowHtml = mRows.map(r => {
+    const rowHtml = mRows.map(function (r) {
+      const mm = matchMonthlyPref(r, pref);
       const badges = '<span class="badge info">' + esc(r.district) + '</span>' +
-        (r.fit ? ' <span class="badge solid">符合二房门槛</span>' : '');
+        (mm.fit ? ' <span class="badge solid">符合我的偏好</span>' : (' <span class="badge" title="' + esc(mm.reasons.join("；")) + '">不符偏好门槛</span>'));
       const areaTxt = r.area2_raw && !/^[—–-]/.test(r.area2_raw) ? (r.area2_raw + "㎡") : "原文未标面积";
       let rentTxt = "单价未标";
       if (r.unit_rent != null) {
@@ -2777,11 +2967,19 @@ function renderWebSources() {
   }
 }
 function renderPdList() {
-  const list = (state.extras.pd_projects || []).slice();
+  const all = (state.extras.pd_projects || []).slice();
+  const pref = getUserPref();
+  const list = all.filter(function (p) {
+    if (districtExcluded((p.district || "") + " " + (p.plate || "") + " " + (p.addr || ""), pref)) return false;
+    if (pref.hide_ladder_price && (p.ladder || isLadderPriceText(p.rent_raw))) return false;
+    if (pref.hide_talent_only && /人才公寓/.test((p.name || "") + (p.rent_raw || ""))) return false;
+    return true;
+  });
   const order = { "待供应": 0, "在建": 1, "运营": 2 };
   list.sort(function (a, b) { return (order[a.status] == null ? 9 : order[a.status]) - (order[b.status] == null ? 9 : order[b.status]); });
   $("pdCount").textContent = String(list.length);
-  $("pdList").innerHTML = list.length ? '<div class="pd-grid">' + list.map(function (p) {
+  const headNote = '<div class="note" style="margin-bottom:6px">按你的偏好展示 <b>' + list.length + '</b> / 共 ' + all.length + ' 个明珠项目（受「设置」页排除区、阶梯价与人才公寓口径开关控制）。</div>';
+  $("pdList").innerHTML = list.length ? headNote + '<div class="pd-grid">' + list.map(function (p) {
     const idx = state.photoIndex[String(p.pid)] || {};
     const first = (idx.pdphotos || [])[0];
     const st = p.status || "运营";
@@ -2794,7 +2992,7 @@ function renderPdList() {
       (p.publish ? " · 发布 " + esc(p.publish) : "") + "</div>" +
       '<div class="note">' + esc(String(p.rent_raw || "租金未公布").slice(0, 110)) + "</div>" +
       '<div class="note">' + esc(String(p.layout || "").slice(0, 110)) + "</div></div></div>";
-  }).join("") + "</div>" : '<div class="note">暂无运营机构项目数据。</div>';
+  }).join("") + "</div>" : headNote + '<div class="note">当前偏好筛选下无明珠项目。</div>';
 }
 function renderTrend() {
   const t = state.extras.trend || [];
@@ -2858,12 +3056,18 @@ function renderSettings() {
   $("pWorkplace").value = p.workplace || "";
   $("pRent").value = p.current_rent == null ? "" : p.current_rent;
   $("pArea").value = p.current_area == null ? "" : p.current_area;
-  const pref = deepMerge(DEFAULT_PREFERENCES, p.preferences || {});
-  const gates = deepMerge({ area: true, rent: true, age: true }, pref.gate_toggles || {});
-  $("pfTargetBedrooms").value = pref.target_bedrooms || "二房或三房";
+  const pref = normalizePreferences(p.preferences || {});
+  const gates = pref.gate_toggles || {};
+  document.querySelectorAll('input[name="pfBedType"]').forEach(function (el) {
+    el.checked = pref.bedroom_types.indexOf(el.value) >= 0;
+  });
   $("pfMinArea").value = pref.min_area;
-  $("pfTwoBedMaxRent").value = pref.two_bed_max_rent;
+  $("pfMaxArea").value = pref.max_area;
+  $("pfRentMax1").value = pref.rent_max_1br == null ? "" : pref.rent_max_1br;
+  $("pfRentMax2").value = pref.rent_max_2br == null ? "" : pref.rent_max_2br;
+  $("pfRentMax3").value = pref.rent_max_3br == null ? "" : pref.rent_max_3br;
   $("pfMaxBuildAge").value = pref.max_build_age_years;
+  $("pfCommuteMaxTier").value = String(pref.commute_max_tier || 0);
   $("pfTier1").value = pref.tier1_max_min;
   $("pfTier2").value = pref.tier2_max_min;
   $("pfTier3").value = pref.tier3_max_min;
@@ -2871,53 +3075,51 @@ function renderSettings() {
   $("pfTier2Km").value = pref.tier2_max_km || 30;
   $("pfTier3Km").value = pref.tier3_max_km || 40;
   $("pfCommuteMetric").value = pref.commute_metric || "time";
-  $("pfExcludeDistricts").value = (pref.exclude_districts || []).join(",");
-  $("pfGateArea").checked = gates.area !== false;
-  $("pfGateRent").checked = gates.rent !== false;
-  $("pfGateAge").checked = gates.age !== false;
+  $("pfExcludeDistBox").innerHTML = SH_DISTRICT_NAMES.map(function (dn) {
+    const chk = pref.exclude_districts.indexOf(dn) >= 0 || pref.exclude_districts.some(function (x) { return x && dn.indexOf(x) >= 0; });
+    return '<label class="chk"><input type="checkbox" name="pfExclDist" value="' + esc(dn) + '"' + (chk ? " checked" : "") + '> ' + esc(dn) + '</label>';
+  }).join("");
+  $("pfGateArea").checked = !!gates.area;
+  $("pfGateRent").checked = !!gates.rent;
+  $("pfGateAge").checked = !!gates.age;
+  $("pfGateCommute").checked = !!gates.commute;
   $("pfBaseTrust").checked = pref.base_data_trust !== false;
-  $("pfBigTwoExempt").checked = pref.big_two_exempt !== false;
+  $("pfBigTwoExempt").checked = !!pref.big_two_exempt;
   $("pfBigTwoMin").value = pref.big_two_min_area || 100;
+  $("pfHideLadder").checked = !!pref.hide_ladder_price;
+  $("pfHideTalent").checked = !!pref.hide_talent_only;
+  const pp = pref.push || {};
+  $("pfPushEnabled").checked = !!pp.enabled;
+  $("pfPushKey").value = "";
+  $("pfPushKey").placeholder = pp.serverchan_key ? ("已保存 Key：" + maskKey(pp.serverchan_key) + "（留空保持不变）") : "SCTxxxxxxxxxxxxxxxx";
+  $("pfPushNotices").checked = pp.notices !== false;
+  $("pfPushOpps").checked = pp.opps !== false;
+  $("pfPushGov").checked = pp.gov_web !== false;
+  $("pfPushGovStrict").checked = pp.gov_strict_numbers !== false;
+  $("pfPushGovNoSsb").checked = pp.gov_no_ssb !== false;
+  $("pfPushGovDays").value = (pp.gov_max_age_days === undefined ? 30 : pp.gov_max_age_days);
+  $("pfActiveSummary").innerHTML = "<b>当前已保存生效的偏好：</b>" + esc(prefSummaryText(pref)) +
+    (pp.enabled ? (" ｜ 个人推送已开启（" + (isCloudMode() ? "云端模式，后台按此偏好推送" : "本机模式未上传云端，后台读不到！") + "）") : "");
   const cache = s.commute_cache || {};
   const amN = Object.keys(activeDriveMap(cache, "am")).length, pmN = Object.keys(activeDriveMap(cache, "pm")).length, flN = Object.keys(activeDriveMap(cache, "flat")).length;
   const amM = cache.meta_am || {}, pmM = cache.meta_pm || {}, flM = cache.meta_flat || {};
-  $("amapMask").innerHTML = "当前 Key：" + esc(maskKey(s.amap_web_key)) + " ｜ 存储位置：" + (isCloudMode() ? "你的云账号 settings（按账号隔离）" : "当前浏览器本机 localStorage") +
-    " ｜ 工作地坐标：" + esc((cache.dest && cache.dest.loc) || "未定位") + "<br>" +
-    "缓存分布：早高峰 <b>" + amN + "</b> 个（" + esc(amM.calc_date ? amM.calc_date + " " : "") + esc(amM.at || "未算") + "）｜" +
-    "晚高峰 <b>" + pmN + "</b> 个（" + esc(pmM.calc_date ? pmM.calc_date + " " : "") + esc(pmM.at || "未算") + "）｜" +
-    "平峰 <b>" + flN + "</b> 个（" + esc(flM.at || "未算") + "）" + (s.commute_stale ? ' ｜ <span class="err">部分缓存待更新</span>' : "");
-
-  // 房龄台账：个人核实覆盖同项目公共基线后合并展示，删除仅限个人记录
-  const ownList = state.customBuildYears || [];
-  const covKey = {}, covName = {};
-  ownList.forEach(function (b) { if (b.project_key) covKey[String(b.project_key)] = true; if (b.project_name) covName[b.project_name] = true; });
-  const baseList = (state.baselineBuildYears || []).filter(function (b) {
-    return !((b.project_key && covKey[String(b.project_key)]) || (b.project_name && covName[b.project_name]));
-  });
-  const mergedRows = ownList.concat(baseList);
-  $("tableBuildYears").innerHTML = mergedRows.length
-    ? "<table><tr><th>项目</th><th>年份/房龄</th><th>归属</th><th>来源</th><th>发布日期</th><th>操作</th></tr>" + mergedRows.map(function (b) {
-      const tag = b._own ? '<span class="badge ok">我的核实</span>' : '<span class="badge base-tag">公共基线</span>';
-      const op = b._own
-        ? '<button class="danger" type="button" data-act="del-year" data-id="' + esc(String(b.id)) + '" style="padding:2px 8px">删</button>'
-        : '<span class="note">同名保存可覆盖</span>';
-      return "<tr><td>" + esc(b.project_name) + "</td><td>" + esc(b.built_year) + " / " + (new Date().getFullYear() - Number(b.built_year)) + "年</td><td>" + tag + "</td><td>" +
-        (b.source_url ? '<a href="' + esc(b.source_url) + '" target="_blank" rel="noopener">官方原文</a>' : "—") + "</td><td>" + esc(b.source_date || "—") +
-        "</td><td>" + op + "</td></tr>";
-    }).join("") + "</table>"
-    : '<div class="note">暂无核实记录；所有项目房龄显示「未核实」，按线索放行。</div>';
-  $("projectList").innerHTML = Object.keys(state.projects).map(function (pid) {
-    const n = (state.projects[pid] || {}).projectName || "";
-    return n ? '<option value="' + esc(n) + '"></option>' : "";
-  }).join("");
+  $("amapMask").innerHTML = (s.amap_web_key ? ('已保存个人 Key：<b>' + esc(maskKey(s.amap_web_key)) + '</b>，存在 ' + (isCloudMode() ? '云账号 settings 表' : '当前浏览器 localStorage') + '。') : '未配置个人高德 Key，当前用页面预估/直线粗排。') +
+    ' 已缓存算路：早高峰 ' + amN + ' 个' + (amM.updated_at ? '（算于 ' + esc(amM.updated_at) + '）' : '') + '、晚高峰 ' + pmN + ' 个' + (pmM.updated_at ? '（算于 ' + esc(pmM.updated_at) + '）' : '') + '、平峰 ' + flN + ' 个' + (flM.updated_at ? '（算于 ' + esc(flM.updated_at) + '）' : '') + '。';
+  const ownYears = state.customBuildYears || [];
+  $("tableBuildYears").innerHTML = ownYears.length ? ownYears.map(function (b) {
+    return '<div class="kv"><span>' + esc(b.project_name || "未命名") + '</span><span><b>' + (b.built_year || "—") + '</b> 年' +
+      (b.built_year ? ("（约 " + Math.max(0, new Date().getFullYear() - Number(b.built_year)) + ' 年房龄）') : '') +
+      '<br><span class="note">' + esc(b.publish_date || "") + (b.source_url || b.url ? ' · <a href="' + esc(b.source_url || b.url) + '" target="_blank" rel="noopener">来源</a>' : '') + '</span>' +
+      ' <button type="button" class="warn-btn" data-act="del-year" data-id="' + esc(String(b.id || "")) + '" style="float:right;padding:2px 8px">删除</button></span></div>';
+  }).join("") + '<div class="note">个人已核实 ' + ownYears.length + ' 条；另有公共核实基线 ' + ((state.baselineBuildYears || []).length) + ' 条参与房龄计算。</div>' : '<div class="note">你暂未添加个人房龄核实记录（公共基线 ' + ((state.baselineBuildYears || []).length) + ' 条自动参与计算）。</div>';
   const meta = state.snapMeta || s.base_data_meta || {};
   const ex = state.extras || {};
   const pdCount = (ex.pd_projects || []).length;
   const ssbCnt = meta.ssb_projects != null ? meta.ssb_projects : Math.max(0, Object.keys(state.projects).length - pdCount);
   const statusText = ex.ssb_status_label || meta.ssb_status_label || clientSsbLabel(ex.ssb_status);
   const storeDesc = isCloudMode()
-    ? '<b>云账号模式（Supabase）</b>：档案与偏好存 profiles、Key 与通勤缓存存 settings、房龄存 build_years，均由数据库 RLS 行级安全策略按登录用户隔离。'
-    : '<b>本机模式（未登录）</b>：档案/偏好/Key/房龄仅存当前浏览器 localStorage，不调用云库；换设备可用下方「导出/导入备份」，或登录云账号多设备同步。';
+    ? '<b>云账号模式（Supabase）</b>：档案与偏好存 profiles（含个人推送 push 配置），Key 与通勤缓存存 settings、房龄存 build_years，均由数据库 RLS 行级安全策略按登录用户隔离。'
+    : '<b>本机模式（未登录）</b>：档案/偏好/Key/房龄仅存当前浏览器 localStorage，不调用云库；换设备可用下方「导出/导入备份」。所有页面筛选即时按偏好生效。';
   $("dataSourceNote").innerHTML =
     storeDesc + '<br>当前数据：<b>' + esc(state.snapCur) + '</b>（随申办项目 <b>' + ssbCnt + '</b> / 明珠在线 ' + pdCount + ' / 户型 ' + (meta.door_types || state.evaluated.length) +
     '，本地图片 ' + (state.photoSet ? state.photoSet.size : (meta.photos || 0)) + ' 张），上一轮对比快照 <b>' + esc(state.snapPrev || "无") + '</b>。' +
@@ -3141,9 +3343,11 @@ function downloadCsv(rows) {
 }
 
 function syncSearchInputsToPref() {
-  const pref = deepMerge(DEFAULT_PREFERENCES, (state.profile && state.profile.preferences) || {});
-  $("sMinArea").value = String(pref.min_area || 60);
-  $("sMaxRent").value = String(pref.two_bed_max_rent || 7000);
+  if (!$("sMinArea") || !$("sMaxRent")) return;
+  const pref = getUserPref();
+  const g = pref.gate_toggles || {};
+  $("sMinArea").value = (g.area && Number(pref.min_area) > 0) ? String(pref.min_area) : "";
+  $("sMaxRent").value = (g.rent && rentCapFor("二房", pref)) ? String(rentCapFor("二房", pref)) : "";
 }
 
 function bindEvents() {
@@ -3212,7 +3416,25 @@ function bindEvents() {
   if ($("lHideLadder")) $("lHideLadder").onchange = renderNotices;
   $("lNoExclude").onchange = renderNotices;
   if ($("wsOnlyFit")) $("wsOnlyFit").onchange = renderWebSources;
-  $("lReset").onclick = function () { $("lQ").value = ""; $("lOnlyNew").checked = true; $("lRecent7").checked = false; if ($("lHideLadder")) $("lHideLadder").checked = false; $("lNoExclude").checked = true; renderNotices(); };
+  document.addEventListener("click", function (ev) {
+    const t = ev.target;
+    if (!t || !t.getAttribute) return;
+    if (t.getAttribute("data-ws-go-settings") || t.getAttribute("data-act") === "go-settings") switchTab("tab-settings");
+  });
+  (function () {
+    const settingsSection = document.querySelector('#tab-settings');
+    if (settingsSection) {
+      settingsSection.addEventListener("input", function (ev) {
+        const el = ev.target;
+        if (el && el.id && el.id.indexOf("pf") === 0) previewActivePrefSummary();
+      });
+      settingsSection.addEventListener("change", function (ev) {
+        const el = ev.target;
+        if (el && ((el.getAttribute("name") && (el.getAttribute("name").indexOf("pf") === 0)) || el.id.indexOf("pf") === 0)) previewActivePrefSummary();
+      });
+    }
+  })();
+  $("lReset").onclick = function () { $("lQ").value = ""; $("lOnlyNew").checked = true; $("lRecent7").checked = false; if ($("lHideLadder")) $("lHideLadder").checked = !!getUserPref().hide_ladder_price; $("lNoExclude").checked = true; renderNotices(); };
   const lMetric = $("lCommuteMetric"), lBucket = $("lCommuteBucket");
   if (lMetric) lMetric.onchange = function () { setCommuteView({ metric: this.value }); };
   if (lBucket) lBucket.onchange = function () { setCommuteView({ bucket: this.value }); };
@@ -3240,6 +3462,8 @@ function bindEvents() {
       saveAnonProfiles();
     }
     state.profile = normalizeProfileRow(target);
+    syncSearchInputsToPref();
+    if ($("lHideLadder")) $("lHideLadder").checked = !!getUserPref().hide_ladder_price;
     evaluateAll(); computeChanges(); renderAll();
     msg("已切换档案「" + target.name + "」。" + (isCloudMode() ? "（已同步云端）" : "（已存本机）"), false);
   };
@@ -3247,10 +3471,11 @@ function bindEvents() {
     const cur = state.profile || defaultAnonProfile();
     const payload = {
       name: "新档案 " + todayStr(), is_active: true,
-      workplace: cur.workplace || "请填写工作地地址（如：上海市XX区XX路XX号）",
-      current_rent: cur.current_rent || 3890, current_area: cur.current_area || 66,
-      family: cur.family || { adults: 2, children: 1 },
-      preferences: deepMerge(DEFAULT_PREFERENCES, cur.preferences || {})
+      workplace: cur.workplace || "",
+      current_rent: cur.current_rent != null ? cur.current_rent : null,
+      current_area: cur.current_area != null ? cur.current_area : null,
+      family: cur.family || {},
+      preferences: normalizePreferences(cur.preferences || {})
     };
     if (isCloudMode()) {
       try {
@@ -3277,24 +3502,42 @@ function bindEvents() {
       state.profiles.push(np); state.profile = np;
       saveAnonProfiles();
     }
+    syncSearchInputsToPref();
     evaluateAll(); computeChanges(); renderAll();
-    msg("已新增并切换档案，改好工作地与偏好后点保存。", false);
+    msg("已新增并切换档案（复制当前偏好为起点），改好后点保存。", false);
   };
   function readPrefForm() {
     const t1 = Number($("pfTier1").value || 0), t2 = Number($("pfTier2").value || 0), t3 = Number($("pfTier3").value || 0);
     if (!(t1 > 0 && t2 > t1 && t3 > t2)) throw new Error("通勤三档分钟数需递增（如 40 / 60 / 80）");
     const k1 = Number($("pfTier1Km").value || 0), k2 = Number($("pfTier2Km").value || 0), k3 = Number($("pfTier3Km").value || 0);
     if (!(k1 > 0 && k2 > k1 && k3 > k2)) throw new Error("通勤三档公里数需递增（如 20 / 30 / 40）");
-    const minArea = Number($("pfMinArea").value || 0);
-    if (!(minArea >= 0)) throw new Error("建筑面积下限需为非负数字");
+    const minArea = Number($("pfMinArea").value || 0), maxArea = Number($("pfMaxArea").value || 0);
+    if (!(minArea >= 0 && maxArea >= 0)) throw new Error("建筑面积门槛需为非负数字（0=不限）");
+    if (minArea > 0 && maxArea > 0 && maxArea < minArea) throw new Error("面积上限不能小于面积下限");
+    const r1 = $("pfRentMax1").value.trim() === "" ? null : Number($("pfRentMax1").value);
+    const r2 = $("pfRentMax2").value.trim() === "" ? null : Number($("pfRentMax2").value);
+    const r3 = $("pfRentMax3").value.trim() === "" ? null : Number($("pfRentMax3").value);
+    if ([r1, r2, r3].some(function (v) { return v !== null && (!(v >= 0)); })) throw new Error("月租上限需为非负数字或留空（空/0=不限）");
     const bigMin = Number($("pfBigTwoMin").value || 100);
     if (!(bigMin > 0)) throw new Error("大两房面积下限需大于 0");
-    const districts = ($("pfExcludeDistricts").value || "").split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean);
+    const bedTypes = [];
+    document.querySelectorAll('input[name="pfBedType"]:checked').forEach(function (el) { bedTypes.push(el.value); });
+    const districts = [];
+    document.querySelectorAll('input[name="pfExclDist"]:checked').forEach(function (el) { districts.push(el.value); });
+    const oldPush = (((state.profile || {}).preferences || {}).push) || {};
+    const typedKey = $("pfPushKey").value.trim();
+    const pushKey = typedKey || oldPush.serverchan_key || "";
+    const pushDays = Number($("pfPushGovDays").value || 0);
+    if (!(pushDays >= 0 && pushDays <= 365)) throw new Error("官网线索推送天数需在 0–365 之间（0=不限）");
+    const pushEnabled = $("pfPushEnabled").checked;
+    if (pushEnabled && !pushKey) throw new Error("开启个人推送需填写你的 Server酱 SendKey（SCT 开头）");
     return {
-      min_area: minArea,
-      two_bed_max_rent: Number($("pfTwoBedMaxRent").value || 0),
+      bedroom_types: bedTypes,
+      min_area: minArea, max_area: maxArea,
+      rent_max_1br: r1, rent_max_2br: r2, rent_max_3br: r3,
+      two_bed_max_rent: r2,
       max_build_age_years: Number($("pfMaxBuildAge").value || 0),
-      target_bedrooms: $("pfTargetBedrooms").value,
+      commute_max_tier: Number($("pfCommuteMaxTier").value || 0),
       base_data_trust: $("pfBaseTrust").checked,
       big_two_exempt: $("pfBigTwoExempt").checked,
       big_two_min_area: bigMin,
@@ -3302,8 +3545,24 @@ function bindEvents() {
       tier1_max_min: t1, tier2_max_min: t2, tier3_max_min: t3,
       tier1_max_km: k1, tier2_max_km: k2, tier3_max_km: k3,
       commute_metric: $("pfCommuteMetric").value || "time",
-      gate_toggles: { area: $("pfGateArea").checked, rent: $("pfGateRent").checked, age: $("pfGateAge").checked }
+      gate_toggles: { area: $("pfGateArea").checked, rent: $("pfGateRent").checked, age: $("pfGateAge").checked, commute: $("pfGateCommute").checked },
+      hide_ladder_price: $("pfHideLadder").checked,
+      hide_talent_only: $("pfHideTalent").checked,
+      push: {
+        enabled: pushEnabled, serverchan_key: pushKey,
+        notices: $("pfPushNotices").checked, opps: $("pfPushOpps").checked, gov_web: $("pfPushGov").checked,
+        gov_strict_numbers: $("pfPushGovStrict").checked, gov_no_ssb: $("pfPushGovNoSsb").checked,
+        gov_max_age_days: pushDays
+      }
     };
+  }
+  function previewActivePrefSummary() {
+    try {
+      const pr = normalizePreferences(readPrefForm());
+      $("pfActiveSummary").innerHTML = "<b>表单预览（点「保存并重算」后生效）：</b>" + esc(prefSummaryText(pr));
+    } catch (e) {
+      $("pfActiveSummary").textContent = "偏好预览：" + (e && e.message ? e.message : "");
+    }
   }
   function pMsg(t, isErr) { const el = $("profileMsg"); el.textContent = t; el.className = isErr ? "err" : "okmsg"; }
   $("btnSaveProfile").onclick = async function () {
@@ -3315,9 +3574,9 @@ function bindEvents() {
     const patch = {
       name: $("pName").value.trim() || "未命名档案",
       workplace: $("pWorkplace").value.trim(),
-      current_rent: Number($("pRent").value || 0),
-      current_area: Number($("pArea").value || 0),
-      preferences: deepMerge(DEFAULT_PREFERENCES, prefs),
+      current_rent: Number($("pRent").value || 0) || null,
+      current_area: Number($("pArea").value || 0) || null,
+      preferences: normalizePreferences(prefs),
       updated_at: new Date().toISOString()
     };
     btn.disabled = true; btn.textContent = "保存中…";
@@ -3340,12 +3599,16 @@ function bindEvents() {
     const idx = state.profiles.findIndex(function (p) { return String(p.id) === String(state.profile.id); });
     if (idx >= 0) state.profiles[idx] = state.profile;
     if (!isCloudMode()) saveAnonProfiles();
+    syncSearchInputsToPref();
+    if ($("lHideLadder")) $("lHideLadder").checked = !!getUserPref().hide_ladder_price;
     evaluateAll(); computeChanges(); renderAll();
     const ready = state.evaluated.filter(function (x) { return x.status === "ready"; }).length;
     const watch = state.evaluated.filter(function (x) { return x.status === "watch"; }).length;
     const changed = String(saved.workplace || "") !== oldWorkplace;
     const where = isCloudMode() ? "已同步云账号" : "已存本机浏览器";
-    pMsg("✓ 已保存 " + hmNow() + "（" + where + "）｜档案「" + saved.name + "」｜可抢 " + ready + " / 蹲守 " + watch + "，已按新偏好重算。", false);
+    let pushTip = "";
+    if (prefs.push && prefs.push.enabled) pushTip = isCloudMode() ? "个人 Server酱 推送已开启，下一轮后台任务起按你的偏好推送。" : "注意：当前是免登录本机模式，推送设置仅存在本机，云端定时推送不会读取（需登录云账号）。";
+    pMsg("✓ 已保存 " + hmNow() + "（" + where + "）｜档案「" + saved.name + "」｜可抢 " + ready + " / 蹲守 " + watch + "，全站已按新偏好重算。" + pushTip, false);
     if (changed && state.settings && state.settings.amap_web_key) {
       pMsg("✓ 已保存并重算；工作地变更，正在按新地址重算通勤…", false);
       await recalcCommute(false);
@@ -3357,7 +3620,8 @@ function bindEvents() {
     state.profile = Object.assign({}, old, { preferences: deepMerge(DEFAULT_PREFERENCES, {}) });
     renderSettings();
     state.profile = old;
-    pMsg("已填入默认偏好，需点「保存并重算」才生效。", false);
+    pMsg("已填入中性默认偏好（全部不限、不排除任何区），需点「保存并重算」才生效。", false);
+    previewActivePrefSummary();
   };
   $("btnSaveKey").onclick = async function () {
     const wk = $("amapWebKey").value.trim();

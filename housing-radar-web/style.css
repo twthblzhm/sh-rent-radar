@@ -194,3 +194,6 @@ details.fold summary { cursor: pointer; color: var(--accent); font-size: 13px; m
 .chg-removed { color: var(--danger); font-weight: 600; }
 .chg-row { flex-wrap: wrap; }
 .badge.base-tag { color: var(--accent); border-color: rgba(77,163,255,.4); }
+
+#pfExcludeDistBox { display:flex; flex-wrap:wrap; gap:6px 14px; }
+#pfExcludeDistBox .chk { font-weight:normal; white-space:nowrap; }

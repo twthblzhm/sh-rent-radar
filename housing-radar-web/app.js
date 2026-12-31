@@ -1688,6 +1688,54 @@ function noticeStats() {
   });
   return { total: all.length, recent: recent, nearPlan: nearPlan };
 }
+/* ---------- 预告分区：打通“供应计划/历史公告”与“实际已上架房源” ---------- */
+function normProjName(s) {
+  return String(s || "").replace(/上海市|上海|浦东新区|浦东民邸|浦东名邸|浦东|●|\s|（[^）]*）|\([^)]*\)|社区|公寓|租赁住房|保障性|保租房/g, "");
+}
+function noticeSsbSummary(n) {
+  let pid = (n.source === "ssb_notice" && n.pid) ? String(n.pid) : "";
+  // 明珠(pd)预告无随申办 pid，按归一化项目名找随申办镜像项目
+  if (!pid && state.projects) {
+    const key = normProjName(n.projectName);
+    if (key && key.length >= 3) {
+      let hit = "";
+      Object.keys(state.projects).forEach(function (id) {
+        if (hit) return;
+        const p = state.projects[id] || {};
+        if (p.src && p.src !== "随申办") return;
+        const pn = normProjName(p.projectName);
+        if (pn && pn.length >= 3 && (key.indexOf(pn) >= 0 || pn.indexOf(key) >= 0)) hit = String(id);
+      });
+      pid = hit;
+    }
+  }
+  if (!pid) return null;
+  let avail = 0, wait = 0, total = 0, doors = 0;
+  (state.rawDt || []).forEach(function (r) {
+    if (String(r.project_key) !== pid) return;
+    doors++;
+    const d = r.detail_json || {};
+    avail += Number(d.rentFlatNum) || 0;
+    wait += Number(d.turnPersonNum) || 0;
+    total += Number(d.totalFlatNum) || 0;
+  });
+  const hasProject = !!state.projects[pid];
+  if (!doors && !hasProject) return null;
+  return { pid: pid, doors: doors, avail: avail, wait: wait, total: total, online: doors > 0 || total > 0 };
+}
+function noticeArchived(n) {
+  if (n.source !== "lease_home_pd") return false;
+  const p = (state.pdMap && state.pdMap[String(n.pid)]) || {};
+  const st = String(p.listing_status || p.status || n.status || "");
+  return /下架|删除|失效/.test(st);
+}
+function noticePlanPassed(n) {
+  const k = dateSortKey(n.planSupplyDate);
+  if (!(k >= 20200101)) return false;
+  const now = new Date();
+  const todayKey = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+  return k < todayKey;
+}
 function renderNotices() {
   const ex = state.extras || {};
   const pref = deepMerge(DEFAULT_PREFERENCES, (state.profile && state.profile.preferences) || {});
@@ -1737,21 +1785,51 @@ function renderNotices() {
   $("noticeCount").textContent = String(list.length);
   const dotN = $("tabLaunchDot");
   if (dotN) { dotN.textContent = String(list.length); dotN.classList.toggle("hidden", !list.length); }
-  $("noticeList").innerHTML = list.length ? list.map(function (n) {
-    const isSsb = n.source === "ssb_notice" && n.pid;
+  list.forEach(function (n) {
+    n._live = noticeSsbSummary(n);
+    n._archived = noticeArchived(n);
+  });
+  // 自动分区：已下架/已满租排队/已过供应日归为“归档折叠”，当前有可租余量归为“捡漏”，其余为未入市
+  const groups = { fresh: [], pick: [], done: [] };
+  list.forEach(function (n) {
+    const lv = n._live;
+    if (n._archived) { groups.done.push(n); return; }
+    if (lv && lv.avail > 0) { groups.pick.push(n); return; }
+    if (lv && (lv.online || noticePlanPassed(n))) { groups.done.push(n); return; }
+    groups.fresh.push(n);
+  });
+
+  function noticeCard(n) {
+    const lv = n._live;
+    const mirrorPid = lv && lv.pid ? lv.pid : "";
+    const isSsbRaw = n.source === "ssb_notice" && n.pid;
     const isPd = n.source === "lease_home_pd" && n.pid && state.pdMap[String(n.pid)];
-    const hasDetail = (isSsb && state.projects[String(n.pid)]) || isPd;
-    const nurl = n.url || (n.pid ? SSB_PROJECT_URL(n.pid) : SSB_NOTICE_LIST_URL);
-    const act = hasDetail ? (isSsb ? "detail" : "pd-detail") : "notice-link";
+    const hasDetail = (mirrorPid && state.projects[mirrorPid]) ||
+      ((isSsbRaw || isPd) && state.projects[String(n.pid)]) || isPd;
+    const linkPid = mirrorPid || n.pid;
+    const nurl = n.url || (linkPid ? SSB_PROJECT_URL(linkPid) : SSB_NOTICE_LIST_URL);
+    let act = "notice-link";
+    if (mirrorPid && lv && lv.online) act = "detail";
+    else if (isSsbRaw && state.projects[String(n.pid)]) act = "detail";
+    else if (isPd) act = "pd-detail";
+    const cardPid = act === "detail" ? (mirrorPid || n.pid) : n.pid;
     const badge = n.status ? '<span class="badge ' + (n.status === "待供应" ? "warn" : "info") + '">' + esc(n.status) + "</span>" : '<span class="badge info">供应预告</span>';
+    let liveBadge = "";
+    if (n._archived) {
+      liveBadge = ' <span class="badge danger">已下架/删除</span>';
+    } else if (lv && lv.avail > 0) {
+      liveBadge = ' <span class="badge solid" style="background:var(--ok);color:#08131f">已上架 · 可租 ' + lv.avail + " 套</span>";
+    } else if (lv && lv.online) {
+      liveBadge = ' <span class="badge">已上架 · 可租 0' + (lv.wait ? " · 轮候 " + lv.wait + " 人" : "") + "</span>";
+    }
     const freshBadge = isNoticeRecent7(n) ? ' <span class="badge solid" style="background:#d4380d;color:#fff" title="首次发现时间：' + esc(n.first_seen) + '">🆕 新发现</span>' : "";
     const planKey = dateSortKey(n.planSupplyDate);
     const validPlan = planKey >= 20200101 ? (String(planKey).slice(0, 4) + "-" + String(planKey).slice(4, 6) + "-" + String(planKey).slice(6, 8)) : (n.planSupplyDate || "");
     const nd = noticeDistrict(n);
     const intro = String(n.introduction || "").replace(/\s+/g, " ").trim();
-    const hint = hasDetail ? "点击卡片看详情" : "未匹配到独立详情页 · 点击卡片或右侧链接去官方页";
-    return '<div class="notice-card" data-act="' + act + '" data-pid="' + esc(n.pid || "") + '" data-url="' + esc(nurl) + '">' +
-      '<div class="row" style="flex-wrap:wrap;align-items:center">' + freshBadge + "<b>" + esc(n.projectName || "未标注") + "</b>" + badge + planProximityBadge(n) +
+    const hint = hasDetail ? "点击卡片看户型/详情" : "未匹配到独立详情页 · 点击卡片或右侧链接去官方页";
+    return '<div class="notice-card" data-act="' + act + '" data-pid="' + esc(cardPid || "") + '" data-url="' + esc(nurl) + '">' +
+      '<div class="row" style="flex-wrap:wrap;align-items:center">' + freshBadge + "<b>" + esc(n.projectName || "未标注") + "</b>" + badge + liveBadge + planProximityBadge(n) +
       (validPlan ? '<span class="badge">计划供应 ' + esc(validPlan) + "</span>" : "") +
       (nd ? '<span class="badge">' + esc(nd) + "</span>" : "") +
       (n.publishDate ? '<span class="note">发布 ' + esc(n.publishDate) + "</span>" : (n.noticeId ? '<span class="note">公告号 ' + esc(String(n.noticeId)) + "</span>" : "")) +
@@ -1766,7 +1844,27 @@ function renderNotices() {
       ((n.orgName || n.projectTarget) ? '<div class="note">' + (n.orgName ? "出租单位：" + esc(n.orgName) : "") + (n.projectTarget ? (n.orgName ? " ｜ " : "") + "面向：" + esc(n.projectTarget) : "") + "</div>" : "") +
       (intro ? '<div class="note" title="' + esc(intro) + '">' + esc(intro.slice(0, 160)) + (intro.length > 160 ? "…" : "") + "</div>" : "") +
       "</div>";
-  }).join("") : '<div class="note">当前筛选下暂无预告。可取消「只看近 7 天新发现」或调整筛选条件查看全部供应公告。</div>';
+  }
+  function groupTitle(cls, icon, text, arr) {
+    if (!arr.length) return "";
+    return '<div class="notice-group-title ' + cls + '">' + icon + " " + text + " <b>" + arr.length + "</b></div>";
+  }
+  let html = groupTitle("g-fresh", "🆕", "未入市 / 新预告", groups.fresh) +
+    groups.fresh.map(noticeCard).join("") +
+    groupTitle("g-pick", "🟢", "已上架 · 当前有可租（捡漏）", groups.pick) +
+    groups.pick.map(noticeCard).join("");
+  if (!onlyNew) {
+    html += groupTitle("g-done", "⚪", "已满租/排队、已过供应日或下架", groups.done);
+    if (groups.done.length) {
+      html += '<details class="notice-fold"><summary>展开 ' + groups.done.length + " 条</summary>" +
+        groups.done.map(noticeCard).join("") + "</details>";
+    }
+  } else if (groups.done.length) {
+    html += '<div class="note" style="margin:6px 0">另有 <b>' + groups.done.length +
+      '</b> 条已上架需排队、已过供应日或下架；取消上方「只看待供应 / 在建」可展开核对。</div>';
+  }
+  $("noticeList").innerHTML = html ||
+    '<div class="note">当前筛选下暂无预告。可取消「只看近 7 天新发现」或调整筛选条件查看全部供应公告。</div>';
 }
 function renderPdList() {
   const list = (state.extras.pd_projects || []).slice();

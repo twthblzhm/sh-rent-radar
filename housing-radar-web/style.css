@@ -23,7 +23,22 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 input, select, textarea { background: #111820; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; min-width: 0; }
 label { display: block; color: var(--muted); font-size: 12px; margin: 8px 0 3px; }
 .hidden { display: none !important; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 12px; }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 12px; }
+/* 2026-12-31 宽屏找房：长地址/租金/标签完整换行，减少横向滚动与截断 */
+@media (min-width: 1560px) { .wrap { max-width: 1560px; } }
+.item-title { line-height: 1.45; }
+.item-meta { overflow-wrap: anywhere; }
+.item-facts { row-gap: 6px; }
+.item-facts span { white-space: normal; }
+.item-actions { row-gap: 8px; }
+table { font-size: 13px; }
+.modal-panel { max-width: 980px; }
+.notice-group-title { font-size: 13.5px; font-weight: 700; margin: 12px 0 7px; display: flex; align-items: center; gap: 4px; }
+.notice-group-title b { color: var(--accent); }
+.notice-group-title.g-pick { color: var(--ok); }
+.notice-group-title.g-done { color: var(--muted); }
+.notice-fold summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 6px 0; }
+.notice-fold[open] summary { margin-bottom: 8px; }
 .login-box { max-width: 380px; margin: 12vh auto; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 20; }
 .brand { font-size: 16px; font-weight: 700; }

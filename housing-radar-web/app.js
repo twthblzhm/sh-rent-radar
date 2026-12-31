@@ -877,6 +877,17 @@ function computeCommuteTier(driveMin, driveKm, straightKm, pref, metric) {
 
 /* 预告卡片通勤：复用找房同一套工作地/缓存池/分档口径。
    已匹配随申办镜像的项目优先用 pid 坐标与驾车缓存；纯预告无精确坐标时按所在区中心直线粗估并明确标注。 */
+const SH_DISTRICT_NAMES = ["浦东新区", "黄浦区", "徐汇区", "长宁区", "静安区", "普陀区", "虹口区", "杨浦区", "闵行区", "宝山区", "嘉定区", "金山区", "松江区", "青浦区", "奉贤区", "崇明区"];
+function noticeAddrDistrict(n) {
+  const text = String((n && n.projectAddress) || "") + " " + String((n && n.projectName) || "");
+  for (const d of SH_DISTRICT_NAMES) { if (text.indexOf(d) >= 0) return d; }
+  // 部分地址省略“浦东”只写“新区xx路”，上海“新区”仅指浦东新区
+  if (/新区[一-龥]{0,6}(路|镇|街道|弄)/.test(text)) return "浦东新区";
+  // 退回项目区字段，但“市管范围”/街道名不能作为区中心定位依据
+  const nd = (typeof noticeDistrict === "function" && noticeDistrict(n)) || "";
+  if (nd && /区$/.test(nd) && SH_DISTRICT_NAMES.indexOf(nd) >= 0) return nd;
+  return "";
+}
 function commuteForNotice(n, lv) {
   try {
     const prof = state.profile || {};
@@ -888,15 +899,16 @@ function commuteForNotice(n, lv) {
     if (!dest) return null;
     const driveByPid = activeDriveMap(cache, cv.bucket);
     const driveByName = cache.drive || {};
-    const pids = [];
-    if (lv && lv.pid) pids.push(String(lv.pid));
-    if (n && n.pid != null && n.pid !== "") pids.push(String(n.pid).replace(/^pd:/, ""));
-    let pj = null, pidUsed = "";
-    for (const pid of pids) {
-      if (state.projects[pid]) { pj = state.projects[pid]; pidUsed = pid; break; }
+    // 仅可信随申办 pid 可查随申办项目/驾车缓存：已核实的门牌镜像 lv.pid，或随申办原生公告 pid。
+    // 明珠 lease_home_pd 的裸 pid 与随申办数字 pid 是两套命名空间，绝不能直接拿去 state.projects 撞号。
+    let ssbPid = "";
+    if (lv && lv.pid && state.projects[String(lv.pid)]) ssbPid = String(lv.pid);
+    if (!ssbPid && n && n.source === "ssb_notice" && n.pid != null && state.projects[String(n.pid)]) {
+      ssbPid = String(n.pid);
     }
+    const pj = ssbPid ? state.projects[ssbPid] : null;
     let pd = null;
-    if (!pj && state.pdMap && n && n.pid != null) {
+    if (!pj && state.pdMap && n && n.source === "lease_home_pd" && n.pid != null) {
       const pdKey = String(n.pid).replace(/^pd:/, "");
       if (pdKey && state.pdMap[pdKey]) pd = state.pdMap[pdKey];
     }
@@ -906,18 +918,26 @@ function commuteForNotice(n, lv) {
       lon = numOrNull(src.lon !== undefined ? src.lon : src.locationX);
       lat = numOrNull(src.lat !== undefined ? src.lat : src.locationY);
     }
+    // 个别明珠地址直接写成经纬度文本（如 “31.19°N,121.54°E”），兜底解析
+    if (lon === null || lat === null) {
+      const text = String((n && n.projectAddress) || "");
+      const latM = text.match(/([0-9]{2}\.[0-9]+)\s*°?\s*N/);
+      const lonM = text.match(/([0-9]{3}\.[0-9]+)\s*°?\s*E/);
+      if (latM && lonM) { lat = Number(latM[1]); lon = Number(lonM[1]); }
+    }
     let drive = null;
-    if (pidUsed && driveByPid[pidUsed]) drive = driveByPid[pidUsed];
+    if (ssbPid && driveByPid[ssbPid]) drive = driveByPid[ssbPid];
     if (!drive && n && n.projectName && driveByName[n.projectName]) drive = driveByName[n.projectName];
     const driveMin = drive && drive.min != null && drive.min !== "" ? Number(drive.min) : null;
     const driveKm = drive && drive.km != null && drive.km !== "" ? Number(drive.km) : null;
     let straightKm = null, coordApprox = false;
-    if (lon !== null && lat !== null) {
+    if (lon !== null && lat !== null && !isNaN(lon) && !isNaN(lat)) {
       straightKm = Math.round(haversineKm(lon, lat, dest.lng, dest.lat) * 10) / 10;
     } else {
-      const dname = noticeDistrict(n) || (pj && (pj.projectDistrict || pj.district)) || "";
+      // 无精确坐标：从详细地址提取行政区，按区中心粗估（“市管范围”/街道名不参与）
+      const dname = noticeAddrDistrict(n) || (pj && SH_DISTRICT_NAMES.indexOf(pj.projectDistrict || "") >= 0 ? pj.projectDistrict : "");
       for (const h of WORKPLACE_GEO_HINTS) {
-        if (h.re.test(dname)) {
+        if (dname && h.re.test(dname)) {
           const c = parseLngLat(h.loc);
           if (c) {
             straightKm = Math.round(haversineKm(c.lng, c.lat, dest.lng, dest.lat) * 10) / 10;

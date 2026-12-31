@@ -15,6 +15,9 @@ import sqlite3
 import sys
 import traceback
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import radar_rules as rr  # noqa: E402
+
 BASE = os.environ.get("RADAR_BASE") or os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data")
 ROOT = os.path.dirname(BASE)
@@ -163,8 +166,29 @@ def main():
     stamp = str(extras.get("snapshot_at") or extras.get("exported_at") or dt.datetime.now().strftime("%Y-%m-%d %H:%M"))
     changes = update_notice_history(notices, stamp)
 
+    # 明珠与随申办同盘归并（前端与推送共用同一 mirror_pid），并给明珠卡片打阶梯价/二房套数标签
+    wp_projects = (wp or {}).get("projects") or {}
+    pd_notices_total = pd_mirrored = 0
+    for n in notices:
+        n["bed2"] = rr.second_bedroom_count(n.get("layout"))
+        if n.get("source") == "lease_home_pd":
+            mp = rr.find_ssb_mirror(n, wp_projects)
+            n["mirror_pid"] = mp
+            n["ladder"] = rr.is_ladder_price(n.get("planRentLevel"))
+            pd_notices_total += 1
+            if mp:
+                pd_mirrored += 1
+        else:
+            n["mirror_pid"] = str(n.get("pid") or "") if rr.is_ssb_project_key(n.get("pid"), wp_projects) else ""
+            n["ladder"] = False
     extras["notices"] = notices
     extras["notice_changes"] = changes[:30]
+    extras["notice_stats"] = {
+        "ssb_native": len([n for n in notices if n.get("source") == "ssb_notice"]),
+        "pd_total": pd_notices_total,
+        "pd_mirrored": pd_mirrored,
+        "pd_unlisted": pd_notices_total - pd_mirrored,
+    }
     save_json(extras_path, extras)
     # base_pack.json 若存在同步 notices（CI 中 merge.py 使用 base_pack 作内联兜底）
     bp_path = os.path.join(DATA, "base_pack.json")
@@ -179,23 +203,50 @@ def main():
     delta["dt_first_seen"] = dtf
     save_json(delta_path, delta)
 
-    # 推送候选：新发现预告 + 变更预告 + 0→有房/新上架且可租>0 户型
+    # 推送候选：
+    # 1）预告只推真未随申办上架的线索（明珠镜像已上架的剔除）+ 随申办原生公告；
+    # 2）捡漏只推二/三房、原文面积下限≥60㎡、非闵行、二房起租≤7000（≥100㎡大两房例外），
+    #    且随申办 Cookie 正常且非降级兜底时才生成，防止冻结缓存重复误报。
     cand_notices = []
     for n in notices:
-        if n.get("first_seen") or n.get("change_note"):
-            cand_notices.append({
-                "key": n.get("notice_key") or notice_key(n), "name": n.get("projectName") or "",
-                "plan": n.get("planSupplyDate") or "", "status": n.get("status") or "",
-                "addr": n.get("projectAddress") or "", "url": n.get("url") or SSB_FIND_URL,
-                "first_seen": n.get("first_seen") or "", "change": n.get("change_note") or "",
-            })
+        if not (n.get("first_seen") or n.get("change_note")):
+            continue
+        if n.get("source") == "lease_home_pd" and n.get("mirror_pid"):
+            continue
+        cand_notices.append({
+            "key": n.get("notice_key") or notice_key(n), "name": n.get("projectName") or "",
+            "source": n.get("source") or "",
+            "plan": n.get("planSupplyDate") or "", "status": n.get("status") or "",
+            "addr": n.get("projectAddress") or "", "url": n.get("url") or SSB_FIND_URL,
+            "tel": n.get("contact") or "", "rent_raw": str(n.get("planRentLevel") or "")[:120],
+            "ladder": bool(n.get("ladder")), "bed2": n.get("bed2") or 0,
+            "first_seen": n.get("first_seen") or "", "change": n.get("change_note") or "",
+        })
     prev_dt = delta.get("prev_dt") or {}
     cand_opps = []
-    if prev_dt:
+    ssb_ok = str(extras.get("ssb_status") or "") == "ok" and os.environ.get("RADAR_DEGRADED") != "1"
+    if ssb_ok and prev_dt:
         for it in (wp.get("items") or []):
+            bc = str(it.get("bclass") or "")
+            lay0 = str(it.get("layout") or "")
+            if bc not in ("二房", "三房") and not (("二" in lay0 or "两" in lay0 or "三" in lay0) and "一" not in lay0):
+                continue
+            dist = str(it.get("township") or "")
+            if "闵行" in dist:
+                continue
             d = it.get("detail_json") or {}
             avail = to_num(d.get("rentFlatNum"))
             if avail is None or avail <= 0:
+                continue
+            al, ah = to_num(d.get("areaLow")), to_num(d.get("areaHigh"))
+            if al is None or al < 60 or (ah is not None and ah < 60):
+                continue
+            rl = to_num(d.get("rentLow"))
+            rh = to_num(d.get("rentHigh"))
+            if rl is None or rl < 300:
+                continue
+            is_2br = ("二" in lay0 or "两" in lay0 or bc == "二房") and "三" not in lay0
+            if is_2br and rl > 7000 and al < 100:
                 continue
             k = it.get("key")
             p0 = prev_dt.get(k)
@@ -203,12 +254,15 @@ def main():
             is_z2p = (p0 is not None and (p0.get("rentFlatNum") or 0) == 0)
             if not (is_new_dt or is_z2p):
                 continue
-            rl = to_num(d.get("rentLow"))
             pid = str(it.get("pid") or "")
+            pj = wp_projects.get(pid) or {}
             cand_opps.append({
                 "key": k, "pid": pid, "project": it.get("project") or "未标注",
-                "district": it.get("township") or "", "layout": it.get("layout") or d.get("doorTypeName") or "",
-                "avail": int(avail), "rent_low": int(rl) if rl is not None else None,
+                "district": dist, "layout": it.get("layout") or d.get("doorTypeName") or "",
+                "avail": int(avail), "turn": int(to_num(d.get("turnPersonNum")) or 0),
+                "area_low": al, "area_high": ah if ah is not None else al,
+                "rent_low": int(rl), "rent_high": int(rh) if rh is not None else int(rl),
+                "qnaj": rr.has_qnaj_tag(pj), "tel": pj.get("projectTel") or "",
                 "kind": "新上架" if is_new_dt else "0→有房",
                 "url": "https://zwdt.sh.gov.cn/smzy/sh_zf_onething_mobile/rent-house/assurance-info?projectId=%s&supplyWay=2&isQingnian=0" % pid,
             })

@@ -178,11 +178,12 @@
     <section id="tab-launch">
       <div class="card">
         <h2>上新预告 · 抢首发 <span id="noticeCount" class="badge info">0</span></h2>
-        <p class="note">列表自动分区：<strong>未入市 / 新预告</strong>、<strong style="color:var(--ok)">已上架 · 当前有可租（捡漏）</strong>，已满租排队、已过供应日或下架的项目默认折叠。来源为随申办 getNotice 公告与明珠在线供应计划；供应计划状态可能滞后，已匹配到随申办户型的以实际上架/可租/轮候为准。</p>
+        <p class="note">列表自动分区：<strong>未上随申办 / 预供应线索</strong>、<strong style="color:var(--ok)">已上架随申办 · 二房当前有可租（捡漏）</strong>，已满租排队、已过供应日或下架的项目默认折叠。已匹配到随申办的明珠项目直接挂随申办详情与可租/轮候数据；明珠/人才安居的“首年价”多为补贴阶梯参考价（已标黄提醒，非普通备案价）。</p>
         <div class="filterbar">
           <input id="lQ" placeholder="搜预告项目 / 区域 / 户型">
           <label class="chk"><input type="checkbox" id="lOnlyNew" checked> 只看待供应 / 在建</label>
           <label class="chk"><input type="checkbox" id="lRecent7"> 只看近 7 天新发现</label>
+          <label class="chk"><input type="checkbox" id="lHideLadder"> 隐藏人才阶梯价</label>
           <label class="chk"><input type="checkbox" id="lNoExclude" checked> 排除非意向区</label>
           <label class="chk commute-ctl">通勤档
             <select id="lCommuteMetric" class="mini-sel">

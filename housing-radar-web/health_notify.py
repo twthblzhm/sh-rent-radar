@@ -18,6 +18,9 @@ import time
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import radar_rules as rr  # noqa: E402
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE)
 DATA = os.path.join(BASE, "data")
@@ -27,8 +30,12 @@ STATE_CANDIDATES = [
     os.path.join(DATA, "health_state.json"),
 ]
 COOLDOWN_SEC = int(os.environ.get("HEALTH_ALERT_COOLDOWN_HOURS", "6")) * 3600
-FAIL_PROJECT_THRESHOLD = 10
-STALE_CACHE_THRESHOLD = 100
+FAIL_PROJECT_THRESHOLD = int(os.environ.get("HEALTH_FAIL_THRESHOLD", "10"))
+STALE_CACHE_THRESHOLD = int(os.environ.get("HEALTH_STALE_THRESHOLD", "100"))
+FAIL_ROUNDS_FIRST_ALERT = int(os.environ.get("HEALTH_FAIL_ROUNDS_FIRST_ALERT", "3"))
+MAX_ALERTS_PER_INCIDENT = int(os.environ.get("HEALTH_MAX_ALERTS_PER_INCIDENT", "3"))
+MIN_COUNT_INTERVAL_SEC = int(os.environ.get("HEALTH_MIN_COUNT_INTERVAL_SEC", "600"))
+MIN_ALERT_GAP_SEC = int(os.environ.get("HEALTH_MIN_ALERT_GAP_SEC", "1800"))
 
 
 def load_json(path, default):
@@ -39,8 +46,12 @@ def load_json(path, default):
         return default
 
 
+def now_dt():
+    return rr.now_bj().replace(tzinfo=None)
+
+
 def now_str():
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return now_dt().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def parse_dt(value):
@@ -181,47 +192,86 @@ def main():
         events = [e for e in events if e[0] not in ("high_failed", "stale_cache")]
 
     current_keys = {key for key, _, _ in events}
+    prev_keys = state.get("prev_keys")
+    prev_keys = set(prev_keys) if isinstance(prev_keys, list) else set(active.keys())
+    quiet = rr.in_quiet_hours(now_dt())
+    now = now_dt()
     sent = 0
     due_items = []
 
     for key, title, body in events:
-        rec = active.get(key) if isinstance(active.get(key), dict) else {}
-        rec["first"] = rec.get("first") or now_str()
+        old = active.get(key) if isinstance(active.get(key), dict) else {}
+        if key not in prev_keys or not old:
+            # 新一轮故障（或从恢复态重新进入故障）：重新累计连续失败轮次与已告警次数
+            rec = {"first": now_str(), "count": 1, "alerts_sent": 0,
+                   "next_alert_at": FAIL_ROUNDS_FIRST_ALERT}
+        else:
+            rec = dict(old)
+            rec["alerts_sent"] = int(rec.get("alerts_sent", 1 if rec.get("last_notify") else 0))
+            rec.setdefault("next_alert_at", max(FAIL_ROUNDS_FIRST_ALERT, int(rec.get("count", 0)) + 3))
+            last_seen = parse_dt(rec.get("last"))
+            # 10 分钟内的重复调用（如主工作流失败分支与 lease_fallback 兜底紧挨着跑）只更新观察时间不重复计轮
+            if last_seen is None or (now - last_seen).total_seconds() >= MIN_COUNT_INTERVAL_SEC:
+                rec["count"] = int(rec.get("count", 0)) + 1
         rec["last"] = now_str()
-        rec["count"] = int(rec.get("count", 0)) + 1
+        rec["first"] = rec.get("first") or now_str()
         last_notify = parse_dt(rec.get("last_notify"))
-        due = (not rec.get("last_notify")) or (
-            last_notify is not None
-            and (datetime.datetime.now() - last_notify).total_seconds() >= COOLDOWN_SEC
+        due = (
+            rec.get("alerts_sent", 0) < MAX_ALERTS_PER_INCIDENT
+            and int(rec.get("count", 0)) >= int(rec.get("next_alert_at") or FAIL_ROUNDS_FIRST_ALERT)
+            and (last_notify is None or (now - last_notify).total_seconds() >= MIN_ALERT_GAP_SEC)
         )
         if due:
             due_items.append((key, title, body))
         active[key] = rec
 
-    # 同一轮多个健康异常合并为一条 Server酱 推送（标题<=32字符）
-    if due_items:
-        short_label = {"collect_failed":"采集失败","ssb_auth":"Cookie失效","high_failed":"失败偏多","stale_cache":"缓存陈旧"}
-        short_names = [short_label.get(k, k) for k, _, _ in due_items]
-        title = ("雷达异常：" + "、".join(short_names))[:32]
-        body = ("\n\n---\n\n").join(b for _, _, b in due_items)
-        if send_serverchan(title, body):
-            for key, _, _ in due_items:
-                active[key]["last_notify"] = now_str()
-            sent += 1
+    # 同一轮多个健康异常合并为一条 Server酱 推送；夜间静默只累计计数，08:00 后若仍异常再合并发出
+    short_label = {"collect_failed": "采集失败", "ssb_auth": "Cookie失效", "high_failed": "失败偏多", "stale_cache": "缓存陈旧"}
+    label_map = dict(short_label)
+    for k, t, _ in events:
+        label_map.setdefault(k, t)
 
-    # 故障恢复：合并为一条恢复通知（曾被推送过的故障消失时）
-    recovered = []
+    pending_recovery = state.get("pending_recovery") if isinstance(state.get("pending_recovery"), dict) else {}
+    # 故障恢复：曾被推送过（alerts_sent>0）的故障消失时记录恢复，合并为一条通知（Cookie 折叠项不弹恢复）
     for key in list(set(active.keys()) - current_keys):
         rec = active.pop(key) or {}
-        # Cookie失效期间被折叠的连带项不弹“恢复”，仅移除跟踪
-        if rec.get("last_notify") and not (key in ("high_failed", "stale_cache") and "ssb_auth" in current_keys):
-            recovered.append(key)
-    if recovered:
-        if send_serverchan("✅ 雷达故障已恢复（%d项）" % len(recovered),
-                           "以下故障已恢复（%s）：%s" % (now_str(), "、".join(recovered))):
+        was_notified = int(rec.get("alerts_sent") or (1 if rec.get("last_notify") else 0)) > 0
+        if was_notified and not (key in ("high_failed", "stale_cache") and "ssb_auth" in current_keys):
+            pending_recovery[key] = rec.get("title_label") or short_label.get(key, key)
+    # 缓存 key 到中文名，方便恢复文案可读
+    for key, title, _ in events:
+        if key in active:
+            active[key]["title_label"] = short_label.get(key, key)
+
+    still_recovered = [k for k in pending_recovery.keys() if k not in current_keys]
+    send_alerts = due_items if (not quiet and rr.quota_left(STATUS_DIR) > 0) else []
+    send_recov = [k for k in still_recovered if k] if (not quiet and rr.quota_left(STATUS_DIR) > 0) else []
+
+    # 同一次运行最多发 1 条合并消息（恢复与告警合并），配额充足且确有内容才外发
+    if (send_alerts or send_recov):
+        title_parts = [short_label.get(k, k) for k, _, _ in send_alerts[:3]]
+        title = ("雷达异常：" + "、".join(title_parts))[:32] if send_alerts else ("雷达恢复：%d项故障已排除" % len(send_recov))[:32]
+        body_parts = []
+        if send_alerts:
+            body_parts.append("\n\n---\n\n".join(b for _, _, b in send_alerts))
+        if send_recov:
+            body_parts.append("**✅ 以下故障已恢复**（%s）：%s" % (now_str(), "、".join(label_map.get(k, k) for k in send_recov)))
+        if send_serverchan(title, "\n\n".join(body_parts)):
+            rr.record_quota_sent(STATUS_DIR, 1)
+            for key, _, _ in send_alerts:
+                active[key]["last_notify"] = now_str()
+                active[key]["alerts_sent"] = int(active[key].get("alerts_sent") or 0) + 1
+                active[key]["next_alert_at"] = int(active[key].get("count", 0)) + 3
+            for k in send_recov:
+                pending_recovery.pop(k, None)
             sent += 1
+    elif due_items or still_recovered:
+        print("[health] held %d alerts / %d recoveries (quiet=%s, quota_left=%s)" % (
+            len(due_items), len(still_recovered), quiet, rr.quota_left(STATUS_DIR)))
 
     state["active"] = active
+    state["pending_recovery"] = pending_recovery
+    state["prev_keys"] = sorted(current_keys)
     state["updated_at"] = now_str()
     try:
         with open(state_path, "w", encoding="utf-8") as f:

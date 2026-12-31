@@ -23,6 +23,9 @@ import time
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import radar_rules as rr  # noqa: E402
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE)
 STATUS = os.path.join(ROOT, "status")
@@ -57,19 +60,22 @@ def http_post_json(url, payload, timeout=15):
 
 def configured_channels():
     chans = []
-    fw = os.environ.get("FEISHU_WEBHOOK", "").strip()
-    if fw:
-        chans.append("feishu")
-    ww = os.environ.get("WECOM_WEBHOOK", "").strip()
-    if ww:
-        chans.append("wecom")
-    pt = os.environ.get("PUSHPLUS_TOKEN", "").strip()
-    if pt:
-        chans.append("pushplus")
-    wt = os.environ.get("WXPUSHER_TOKEN", "").strip()
-    wu = os.environ.get("WXPUSHER_UID", "").strip()
-    if wt and wu:
-        chans.append("wxpusher")
+    # 个人找房通知默认只走 Server酱；飞书/企微/WxPusher/PushPlus 保留代码但需显式开环境变量才启用
+    legacy_on = os.environ.get("ENABLE_LEGACY_PUSH_CHANNELS", "").strip() == "1"
+    if legacy_on:
+        fw = os.environ.get("FEISHU_WEBHOOK", "").strip()
+        if fw:
+            chans.append("feishu")
+        ww = os.environ.get("WECOM_WEBHOOK", "").strip()
+        if ww:
+            chans.append("wecom")
+        pt = os.environ.get("PUSHPLUS_TOKEN", "").strip()
+        if pt:
+            chans.append("pushplus")
+        wt = os.environ.get("WXPUSHER_TOKEN", "").strip()
+        wu = os.environ.get("WXPUSHER_UID", "").strip()
+        if wt and wu:
+            chans.append("wxpusher")
     sk = os.environ.get("SERVERCHAN_KEY", "").strip()
     if sk:
         chans.append("serverchan")
@@ -172,6 +178,9 @@ def broadcast(title, text):
 
 
 def main():
+    if rr.in_quiet_hours():
+        print("quiet hours (22:00-08:00): hold all new-notice/opp pushes without advancing seen state until 08:00 merge")
+        return 0
     cand = load_json(os.path.join(STATUS, "notify_candidates.json"), {}) or {}
     state = load_json(STATE_PATH, None)
     seen_n = set((state or {}).get("seen_n") or [])
@@ -222,22 +231,47 @@ def main():
         elif chg and chg_id not in seen_chg:
             chg_notices.append(n)
 
-    # 可租机会按项目聚合（每个项目一行，避免同一项目多个户型刷屏），且过滤高价户型噪音
+    # 可租机会按项目聚合（每个项目一行），再按 24h 项目级冷却抑制同盘多户型拆条重复推送
+    now_ts = time.time()
+    opp_proj_last = (state or {}).get("opp_proj_last") if isinstance((state or {}).get("opp_proj_last"), dict) else {}
+    # 清理 7 天前的项目冷却记录
+    opp_proj_last = {k: v for k, v in opp_proj_last.items() if isinstance(v, (int, float)) and now_ts - v < 7 * 86400}
     proj_agg = {}
+    cooldown_skip_keys = set()
     for o in opps:
         if not o.get("key") or o["key"] in seen_opp:
             continue
         rl = o.get("rent_low")
-        if isinstance(rl, (int, float)) and rl > 8000:
+        if isinstance(rl, (int, float)) and rl > 7000 and not (o.get("area_low") or 0) >= 100 and o.get("layout", "").find("三") < 0:
             continue
         pk = str(o.get("pid") or o.get("project"))
-        item = proj_agg.setdefault(pk, {"project": o.get("project") or "未标注", "district": o.get("district") or "",
-                                        "url": o.get("url") or SITE_URL, "kinds": set(), "items": []})
+        last_p = opp_proj_last.get(pk, 0)
+        if now_ts - last_p < 24 * 3600:
+            # 24h 内同项目已推过，不再堆积重复机会；直接并入已读集合防反复触发
+            cooldown_skip_keys.add(o["key"])
+            continue
+        item = proj_agg.setdefault(pk, {
+            "pid": pk, "project": o.get("project") or "未标注", "district": o.get("district") or "",
+            "url": o.get("url") or SITE_URL, "kinds": set(), "items": [],
+            "qnaj": bool(o.get("qnaj")), "tel": o.get("tel") or "",
+        })
         item["kinds"].add(o.get("kind") or "机会")
-        item["items"].append((o.get("layout") or "", o.get("avail") or 0, rl))
+        al, ah = o.get("area_low"), o.get("area_high")
+        rh = o.get("rent_high")
+        item["items"].append((o.get("layout") or "", o.get("avail") or 0, rl, al, ah, rh, o.get("turn")))
         item.setdefault("keys", []).append(o["key"])
+        opp_proj_last[pk] = now_ts
     agg_list = list(proj_agg.values())
-    agg_list.sort(key=lambda x: -sum(a for _, a, _ in x["items"]))
+    agg_list.sort(key=lambda x: -sum(a for _, a, _, _, _, _, _ in x["items"]))
+
+    if cooldown_skip_keys and not (new_notices or chg_notices or agg_list):
+        seen_opp.update(cooldown_skip_keys)
+        new_state = dict(state or {})
+        new_state["seen_opp"] = sorted(seen_opp)[-6000:]
+        new_state["opp_proj_last"] = opp_proj_last
+        save_json(STATE_PATH, new_state)
+        print("merged %d same-project opp items within 24h cooldown" % len(cooldown_skip_keys))
+        return 0
 
     if not new_notices and not chg_notices and not agg_list:
         print("no new alerts to push")
@@ -246,43 +280,78 @@ def main():
 
     title_parts = []
     if new_notices:
-        title_parts.append("新预告 %d" % len(new_notices))
+        title_parts.append("新线索 %d" % len(new_notices))
     if chg_notices:
         title_parts.append("变更 %d" % len(chg_notices))
     if agg_list:
-        title_parts.append("捡漏机会 %d 项目" % len(agg_list))
+        title_parts.append("二房捡漏 %d 项目" % len(agg_list))
     title = "【换房雷达】" + " · ".join(title_parts) if title_parts else "【换房雷达】上新提醒"
 
-    lines = ["监控快照：%s" % snap_at]
-    if new_notices:
-        lines.append("\n🆕 新出供应预告：")
-        for n in new_notices[:10]:
-            lines.append("· %s（%s）计划供应 %s %s" % (
-                n.get("name"), n.get("status") or "预告", n.get("plan") or "待定", n.get("addr") or ""))
-            lines.append("  %s" % (n.get("url") or SITE_URL))
+    ssb_ns = [n for n in new_notices if n.get("source") == "ssb_notice"]
+    pd_ns = [n for n in new_notices if n.get("source") != "ssb_notice"]
+
+    lines = ["数据快照：%s" % snap_at]
+    if agg_list:
+        lines.append("\n🏠 可行动·二/三房捡漏（已筛面积≥60㎡、二房≤7000）：")
+        for item in agg_list[:8]:
+            sample = item["items"][:3]
+            def fmt_rng(lo, hi, unit):
+                if isinstance(lo, (int, float)) and isinstance(hi, (int, float)):
+                    return ("%g–%g" % (lo, hi)) + unit
+                if isinstance(lo, (int, float)):
+                    return ("%g起" % lo) + unit
+                return "未标"
+            stxt = "；".join(
+                "%s 余%d套%s｜%s｜¥%s" % (
+                    lay or "户型", av,
+                    (" 轮候%d" % int(trn)) if trn else "",
+                    fmt_rng(al, ahh, "㎡"),
+                    fmt_rng(rl, rhh, "") if isinstance(rl, (int, float)) else "未标",
+                )
+                for lay, av, rl, al, ahh, rhh, trn in sample
+            )
+            qn = "【含青年安居标签·核实普通房源】" if item.get("qnaj") else ""
+            lines.append("· %s（%s）%s：%s" % (item["project"], item["district"] or "上海", qn, stxt))
+            tel_line = (" 电话：" + item["tel"]) if item.get("tel") else ""
+            lines.append("  详情：%s%s" % (item["url"], tel_line))
     if chg_notices:
         lines.append("\n🔔 预告变更：")
-        for n in chg_notices[:8]:
-            lines.append("· %s：%s" % (n.get("name"), n.get("change")))
-            lines.append("  %s" % (n.get("url") or SITE_URL))
-    if agg_list:
-        lines.append("\n🏠 可租放出/0→有房（按可租套数排序，前 8 个）：")
-        for item in agg_list[:8]:
-            kinds = "/".join(sorted(k for k in item["kinds"] if k))
-            sample = item["items"][:2]
-            stxt = "；".join("%s 余%d套%s" % (lay or "户型", av, (" ¥" + str(int(rl)) + "起") if isinstance(rl, (int, float)) else "") for lay, av, rl in sample)
-            lines.append("· %s（%s｜%s）：%s" % (item["project"], item["district"] or "上海", kinds, stxt))
-            lines.append("  %s" % item["url"])
+        for n in chg_notices[:6]:
+            lines.append("· %s：%s\n  %s" % (n.get("name"), n.get("change"), n.get("url") or SITE_URL))
+    if ssb_ns:
+        lines.append("\n📢 随申办供应公告上新（官方通道）：")
+        for n in ssb_ns[:8]:
+            tel_s = (" 电话：" + n["tel"]) if n.get("tel") else ""
+            lines.append("· %s（%s）计划供应 %s %s%s\n  %s" % (
+                n.get("name"), n.get("status") or "预告", n.get("plan") or "待定", n.get("addr") or "", tel_s, n.get("url") or SITE_URL))
+    if pd_ns:
+        lines.append("\n🧭 未上随申办·预供应线索（明珠/人才安居口径，非随申办正式轮候）：")
+        for n in pd_ns[:10]:
+            bed2_s = (" 二房约%d套" % n["bed2"]) if n.get("bed2") else ""
+            if n.get("ladder"):
+                price_s = "【⚠️首年阶梯补贴参考价非普通备案价，你无浦东青年公寓补贴，仅作线索】"
+            else:
+                pr = str(n.get("rent_raw") or "").strip()
+                price_s = (" 参考租金：" + pr[:60]) if pr and pr != "—" else " 价格待电话核实"
+            tel_s = (" 电话：" + n["tel"]) if n.get("tel") else ""
+            lines.append("· %s（%s）%s%s%s%s\n  %s" % (
+                n.get("name"), n.get("status") or "预供应", bed2_s, price_s, tel_s,
+                ("\n  地址：" + n["addr"]) if n.get("addr") else "", n.get("url") or SITE_URL))
     lines.append("\n完整筛选与通勤口径：%s" % SITE_URL)
     text = "\n".join(lines)
 
     if not chans:
         print("no push channels configured; skip send, state unchanged")
         return 0
+    if chans == ["serverchan"] and rr.quota_left(STATUS) <= 0:
+        print("serverchan daily quota exhausted; hold items and state unchanged")
+        return 0
 
     results = broadcast(title, text)
     any_ok = any(ok for ok, _ in results.values())
     if any_ok:
+        if results.get("serverchan") and results["serverchan"][0]:
+            rr.record_quota_sent(STATUS, 1)
         # 本轮聚合批次整体标记已读（正文只展示前若干条，尾批不在后续小时反复补发骚扰）
         for n in new_notices:
             seen_n.add(n["key"])
@@ -290,10 +359,12 @@ def main():
             seen_chg.add(n["key"] + "|" + (n.get("change") or ""))
         for item in agg_list:
             seen_opp.update(item.get("keys") or [])
+        seen_opp.update(cooldown_skip_keys)
         new_state = dict(state or {})
         new_state["seen_n"] = sorted(seen_n)[-4000:]
         new_state["seen_chg"] = sorted(seen_chg)[-2000:]
         new_state["seen_opp"] = sorted(seen_opp)[-6000:]
+        new_state["opp_proj_last"] = opp_proj_last
         new_state["last_push_at"] = time.strftime("%Y-%m-%d %H:%M")
         save_json(STATE_PATH, new_state)
         print("notify state updated after successful push")

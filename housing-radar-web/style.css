@@ -46,6 +46,10 @@ table { font-size: 13px; }
 .tabs { display: flex; gap: 6px; padding: 10px 0; }
 .tabs button { flex: 1; white-space: nowrap; background: transparent; }
 .tabs button.on { background: var(--accent); color: #08131f; border-color: var(--accent); font-weight: 700; }
+.notice-commute { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+.notice-commute .note b { color: var(--text, #e8eef5); font-weight: 700; }
+.commute-ctl { white-space: nowrap; gap: 4px; }
+.mini-sel { width: auto !important; flex: 0 0 auto !important; padding: 4px 8px; font-size: 12px; border-radius: 8px; }
 .dot { display: inline-block; background: var(--accent); color: #08131f; border-radius: 99px; padding: 0 6px; font-size: 11px; margin-left: 3px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
 .card h2 { margin: 0 0 8px; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

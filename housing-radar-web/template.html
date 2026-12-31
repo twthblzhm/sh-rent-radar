@@ -184,6 +184,17 @@
           <label class="chk"><input type="checkbox" id="lOnlyNew" checked> 只看待供应 / 在建</label>
           <label class="chk"><input type="checkbox" id="lRecent7"> 只看近 7 天新发现</label>
           <label class="chk"><input type="checkbox" id="lNoExclude" checked> 排除非意向区</label>
+          <label class="chk commute-ctl">通勤档
+            <select id="lCommuteMetric" class="mini-sel">
+              <option value="time">按分钟</option>
+              <option value="km">按公里</option>
+            </select>
+            <select id="lCommuteBucket" class="mini-sel">
+              <option value="am">早高峰</option>
+              <option value="pm">晚高峰</option>
+              <option value="flat">平峰</option>
+            </select>
+          </label>
           <button id="lReset" type="button">重置</button>
         </div>
         <div id="noticeSummary" class="note" style="margin:6px 0"></div>

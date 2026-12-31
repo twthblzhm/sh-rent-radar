@@ -874,6 +874,82 @@ function computeCommuteTier(driveMin, driveKm, straightKm, pref, metric) {
   }
   return { tier: tier, tierRank: tierRank, tierEstimated: tierEstimated, tierMode: tierMode };
 }
+
+/* 预告卡片通勤：复用找房同一套工作地/缓存池/分档口径。
+   已匹配随申办镜像的项目优先用 pid 坐标与驾车缓存；纯预告无精确坐标时按所在区中心直线粗估并明确标注。 */
+function commuteForNotice(n, lv) {
+  try {
+    const prof = state.profile || {};
+    const pref = deepMerge(DEFAULT_PREFERENCES, prof.preferences || {});
+    const cv = getCommuteView(pref);
+    const cache = (state.settings && state.settings.commute_cache) || {};
+    const di = resolveDestInfo(state.settings, prof.workplace || "");
+    const dest = di.dest || state.amapDest;
+    if (!dest) return null;
+    const driveByPid = activeDriveMap(cache, cv.bucket);
+    const driveByName = cache.drive || {};
+    const pids = [];
+    if (lv && lv.pid) pids.push(String(lv.pid));
+    if (n && n.pid != null && n.pid !== "") pids.push(String(n.pid).replace(/^pd:/, ""));
+    let pj = null, pidUsed = "";
+    for (const pid of pids) {
+      if (state.projects[pid]) { pj = state.projects[pid]; pidUsed = pid; break; }
+    }
+    let pd = null;
+    if (!pj && state.pdMap && n && n.pid != null) {
+      const pdKey = String(n.pid).replace(/^pd:/, "");
+      if (pdKey && state.pdMap[pdKey]) pd = state.pdMap[pdKey];
+    }
+    const src = pj || pd;
+    let lon = null, lat = null;
+    if (src) {
+      lon = numOrNull(src.lon !== undefined ? src.lon : src.locationX);
+      lat = numOrNull(src.lat !== undefined ? src.lat : src.locationY);
+    }
+    let drive = null;
+    if (pidUsed && driveByPid[pidUsed]) drive = driveByPid[pidUsed];
+    if (!drive && n && n.projectName && driveByName[n.projectName]) drive = driveByName[n.projectName];
+    const driveMin = drive && drive.min != null && drive.min !== "" ? Number(drive.min) : null;
+    const driveKm = drive && drive.km != null && drive.km !== "" ? Number(drive.km) : null;
+    let straightKm = null, coordApprox = false;
+    if (lon !== null && lat !== null) {
+      straightKm = Math.round(haversineKm(lon, lat, dest.lng, dest.lat) * 10) / 10;
+    } else {
+      const dname = noticeDistrict(n) || (pj && (pj.projectDistrict || pj.district)) || "";
+      for (const h of WORKPLACE_GEO_HINTS) {
+        if (h.re.test(dname)) {
+          const c = parseLngLat(h.loc);
+          if (c) {
+            straightKm = Math.round(haversineKm(c.lng, c.lat, dest.lng, dest.lat) * 10) / 10;
+            coordApprox = true;
+          }
+          break;
+        }
+      }
+    }
+    if (driveMin === null && driveKm === null && straightKm === null) return null;
+    const tr = computeCommuteTier(driveMin, driveKm, straightKm, pref, cv.metric);
+    return {
+      tier: tr.tier, tierRank: tr.tierRank, tierEstimated: tr.tierEstimated, tierMode: tr.tierMode,
+      driveMin: driveMin, driveKm: driveKm, straightKm: straightKm,
+      bucket: cv.bucket, coordApprox: coordApprox, destApprox: !!di.approx
+    };
+  } catch (e) { return null; }
+}
+function noticeCommuteText(cm) {
+  if (!cm) return "";
+  const bl = bucketLabel(cm.bucket || "am");
+  if (cm.driveMin != null) {
+    if (cm.tierMode === "km" && cm.driveKm != null) {
+      return "驾车 <b>" + cm.driveKm + " km</b> / " + cm.driveMin + " 分钟（" + bl + "）";
+    }
+    return "驾车约 <b>" + cm.driveMin + " 分钟</b>" + (cm.driveKm != null ? " / " + cm.driveKm + " km" : "") + "（" + bl + "）";
+  }
+  if (cm.straightKm != null) {
+    return "直线约 <b>" + cm.straightKm + " km</b>" + (cm.coordApprox ? "（按区中心粗估）" : "（未算" + bl + "驾车）");
+  }
+  return "";
+}
 async function recalcCommute(manual) {
   const key = state.settings && state.settings.amap_web_key;
   if (!key) { if (manual) msg("未配置高德 Web服务 Key，通勤显示直线距离。", true); return; }
@@ -1816,11 +1892,15 @@ function renderNotices() {
     $("noticeSummary").innerHTML = shtml;
   }
   $("noticeCount").textContent = String(list.length);
+  const cvN = getCommuteView(pref);
+  if ($("lCommuteMetric")) $("lCommuteMetric").value = cvN.metric;
+  if ($("lCommuteBucket")) $("lCommuteBucket").value = cvN.bucket;
   const dotN = $("tabLaunchDot");
   if (dotN) { dotN.textContent = String(list.length); dotN.classList.toggle("hidden", !list.length); }
   list.forEach(function (n) {
     n._live = noticeSsbSummary(n);
     n._archived = noticeArchived(n);
+    n._commute = commuteForNotice(n, n._live);
   });
   // 自动分区（按二房口径）：二房有可租→捡漏；二房0或已上架/过期/下架→排队归档；其余未入市→新预告
   const groups = { fresh: [], pick: [], done: [] };
@@ -1830,6 +1910,12 @@ function renderNotices() {
     if (lv && lv.avail2 > 0) { groups.pick.push(n); return; }
     if (lv) { groups.done.push(n); return; }
     groups.fresh.push(n);
+  });
+  // 捡漏组按通勤档由近到远（无通勤结果的排最后），同档再按二房可租套数
+  groups.pick.sort(function (a, b) {
+    const ra = a._commute ? a._commute.tierRank : 9;
+    const rb = b._commute ? b._commute.tierRank : 9;
+    return ra - rb || ((b._live && b._live.avail2) || 0) - ((a._live && a._live.avail2) || 0);
   });
 
   function noticeCard(n) {
@@ -1875,6 +1961,10 @@ function renderNotices() {
                  : '<a class="btn primary" href="' + esc(nurl) + '" target="_blank" rel="noopener">去官方预告页 ↗</a>') +
       "</div>" +
       (n.change_note ? '<div class="note" style="color:#d4380d;margin-top:4px">🔔 ' + esc(n.change_note) + "</div>" : "") +
+      (n._commute ? '<div class="notice-commute">' + tierBadge(n._commute) +
+        '<span class="note">' + noticeCommuteText(n._commute) +
+        (n._commute.destApprox ? ' <span title="工作地未精确定位，按所在区中心近似">ⓘ</span>' : "") +
+        "</span></div>" : "") +
       '<div class="note">' + esc(n.projectAddress || "") + (n.layout ? " ｜ " + esc(n.layout) : "") +
       (n.planRentLevel ? " ｜ 租金 " + esc(String(n.planRentLevel).slice(0, 120)) : "") +
       (n.contact ? " ｜ 电话 " + esc(n.contact) : "") + "</div>" +
@@ -2338,6 +2428,9 @@ function bindEvents() {
   $("lRecent7").onchange = renderNotices;
   $("lNoExclude").onchange = renderNotices;
   $("lReset").onclick = function () { $("lQ").value = ""; $("lOnlyNew").checked = true; $("lRecent7").checked = false; $("lNoExclude").checked = true; renderNotices(); };
+  const lMetric = $("lCommuteMetric"), lBucket = $("lCommuteBucket");
+  if (lMetric) lMetric.onchange = function () { setCommuteView({ metric: this.value }); };
+  if (lBucket) lBucket.onchange = function () { setCommuteView({ bucket: this.value }); };
 
   // 档案切换与新增：云端写云表 / 本机写 localStorage（统一用字符串 id 比较，兼容本机字符串 ID）
   $("btnActivateProfile").onclick = async function () {

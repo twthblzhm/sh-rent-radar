@@ -2,15 +2,15 @@
  "active": {
   "high_failed": {
    "first": "2027-01-01 11:42:11",
-   "count": 3,
+   "count": 4,
    "alerts_sent": 1,
    "next_alert_at": 6,
-   "last": "2027-01-01 12:31:36",
+   "last": "2027-01-01 18:31:18",
    "title_label": "失败偏多",
    "last_notify": "2027-01-01 12:31:38"
   }
  },
- "updated_at": "2027-01-01 12:31:38",
+ "updated_at": "2027-01-01 18:31:18",
  "pending_recovery": {},
  "prev_keys": [
   "high_failed"

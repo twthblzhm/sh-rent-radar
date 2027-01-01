@@ -1,18 +1,19 @@
 {
  "active": {
-  "ssb_auth": {
-   "first": "2026-12-31 19:19:31",
-   "count": 6,
-   "alerts_sent": 2,
-   "next_alert_at": 9,
-   "last": "2027-01-01 08:56:11",
-   "title_label": "Cookie失效",
-   "last_notify": "2027-01-01 08:56:12"
+  "collect_failed": {
+   "first": "2027-01-01 09:14:14",
+   "count": 1,
+   "alerts_sent": 0,
+   "next_alert_at": 3,
+   "last": "2027-01-01 09:14:14",
+   "title_label": "采集失败"
   }
  },
- "updated_at": "2027-01-01 08:56:12",
- "pending_recovery": {},
+ "updated_at": "2027-01-01 09:14:54",
+ "pending_recovery": {
+  "ssb_auth": "Cookie失效"
+ },
  "prev_keys": [
-  "ssb_auth"
+  "collect_failed"
  ]
 }

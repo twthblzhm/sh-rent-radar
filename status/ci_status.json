@@ -1,8 +1,8 @@
 {
  "ok": true,
  "status": "degraded",
- "ran_at": "2027-01-01 12:31:02",
- "run_id": "53088711044",
+ "ran_at": "2027-01-01 18:30:43",
+ "run_id": "53125858240",
  "snap_at": "2027-01-01 11:52",
  "ssb_status": "ok",
  "degraded": true,

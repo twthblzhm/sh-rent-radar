@@ -1,20 +1,20 @@
 {
  "ok": true,
  "status": "ok",
- "ran_at": "2027-01-01 10:30:05",
- "run_id": "53076024980",
- "snap_at": "2027-01-01 10:29",
- "ssb_status": "error:随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE|cache@2027-01-01 09:15",
- "refreshed_count": 0,
- "from_cache": 986,
+ "ran_at": "2027-01-01 11:37:17",
+ "run_id": "53080725744",
+ "snap_at": "2027-01-01 11:13",
+ "ssb_status": "ok",
+ "refreshed_count": 713,
+ "from_cache": 273,
  "summary": {
-  "snap_at": "2027-01-01 10:29",
-  "refreshed_count": 0,
-  "from_cache": 986,
-  "stale_fallback": 0,
-  "ssb_status": "error:随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE|cache@2027-01-01 09:15",
-  "ssb_status_label": "随申办 Cookie 已失效或鉴权失败（请在仓库 Secrets 更新 SSB_COOKIE）",
+  "snap_at": "2027-01-01 11:13",
+  "refreshed_count": 713,
+  "from_cache": 273,
+  "stale_fallback": 273,
+  "ssb_status": "ok",
+  "ssb_status_label": "正常（随申办 Cookie 有效）",
   "pd_online": null
  },
- "tail": "[1/4] 登录 lease.tfworks.cn 并全量解析首页 + map_all…\n    首页：随申办 997 + 明珠在线 70；趋势 73 天；并集 1067（本地缓存 986）\n    TF 首页预告表：3 条（Cookie 缺失/失效时作为镜像兜底）\n    随申办原生接口失败：随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE\n    随申办原生失败，沿用缓存预告 3 条（抓取于 2027-01-01 09:15）\n[2/4] 拉取各随申办项目全字段户型数据（997 个，明珠在线 70 个不走此接口）…\n    随申办原生鉴权未通过（Cookie失效/未配置），跳过 997 个项目的明细强拉，直接读缓存；更新 Cookie 后自动恢复\n    已取 150 / 997（失败 0，缓存命中 150）\n    已取 300 / 997（失败 0，缓存命中 300）\n    已取 450 / 997（失败 0，缓存命中 450）\n    已取 600 / 997（失败 0，缓存命中 600）\n    已取 750 / 997（失败 1，缓存命中 749）\n    已取 900 / 997（失败 3，缓存命中 897）\n    成功 986（其中缓存兜底 986），失败 11\n[2b] 快速探测评论（82 个 key：含已知 5、零评论盲区轮转 60）…\n    非空评论 5 个 key\n[3/4] 快照 2027-01-01 10:29 已入库：1056 项目 / 1816 户型 / 70 明珠在线 / 73 趋势天；上一快照 2027-01-01 08:53，变化 0 条\n[3b] 补齐图片…\n    图片清单 539 张（户型+实景+pdphoto），新下载 0，失败 0；有图项目 767，本地图片总数 7049\n[4/4] 导出：/home/runner/work/sh-rent-radar/sh-rent-radar/housing-radar-web/data/db_rows_202701011029.json（2872 行）+ extras.json；本地图片 7049\n    本轮变化：{\"added_dt\": 0, \"removed_dt\": 0, \"rent_flat_up\": 0, \"rent_flat_down\": 0, \"rent_flat_zero_to_pos\": 0, \"turn_up\": 0, \"turn_down\": 0, \"rent_changed\": 0, \"project_fields\": 0, \"new_projects\": 0, \"detail_changes\": 0}\n    已有快照：2026-12-31 21:44, 2027-01-01 00:34, 2027-01-01 06:44, 2027-01-01 08:53, 2027-01-01 10:29\n"
+ "tail": "[1/4] 登录 lease.tfworks.cn 并全量解析首页 + map_all…\n    首页：随申办 997 + 明珠在线 70；趋势 73 天；并集 1067（本地缓存 986）\n    TF 首页预告表：3 条（Cookie 缺失/失效时作为镜像兜底）\n    随申办原生：getNotice 3 条；getProjectList 995 条（新增未上架项目 0 个）\n[2/4] 拉取各随申办项目全字段户型数据（997 个，明珠在线 70 个不走此接口）…\n    距上次全量已超 6 小时，本轮全量 997 个项目\n    已取 150 / 997（失败 0，缓存命中 30）\n    已取 300 / 997（失败 0，缓存命中 73）\n    已取 450 / 997（失败 1，缓存命中 118）\n    已取 600 / 997（失败 2，缓存命中 160）\n    已取 750 / 997（失败 4，缓存命中 202）\n    已取 900 / 997（失败 6，缓存命中 245）\n    成功 986（其中缓存兜底 273），失败 11\n[2b] 快速探测评论（82 个 key：含已知 5、零评论盲区轮转 60）…\n    非空评论 5 个 key\n    已更新原生可租/轮候基线（995 个项目，供下轮同源环比）\n[3/4] 快照 2027-01-01 11:13 已入库：1056 项目 / 1816 户型 / 70 明珠在线 / 73 趋势天；上一快照 2027-01-01 10:29，变化 0 条\n[3b] 补齐图片…\n    图片清单 539 张（户型+实景+pdphoto），新下载 0，失败 0；有图项目 767，本地图片总数 7049\n[4/4] 导出：/home/runner/work/sh-rent-radar/sh-rent-radar/housing-radar-web/data/db_rows_202701011113.json（2872 行）+ extras.json；本地图片 7049\n    本轮变化：{\"added_dt\": 0, \"removed_dt\": 0, \"rent_flat_up\": 0, \"rent_flat_down\": 0, \"rent_flat_zero_to_pos\": 0, \"turn_up\": 0, \"turn_down\": 0, \"rent_changed\": 0, \"project_fields\": 0, \"new_projects\": 0, \"detail_changes\": 0}\n    已有快照：2027-01-01 00:34, 2027-01-01 06:44, 2027-01-01 08:53, 2027-01-01 10:29, 2027-01-01 11:13\n"
 }

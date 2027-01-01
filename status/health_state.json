@@ -1,19 +1,17 @@
 {
  "active": {
-  "collect_failed": {
-   "first": "2027-01-01 09:14:14",
+  "high_failed": {
+   "first": "2027-01-01 09:16:19",
    "count": 1,
    "alerts_sent": 0,
    "next_alert_at": 3,
-   "last": "2027-01-01 09:14:14",
-   "title_label": "采集失败"
+   "last": "2027-01-01 09:16:19",
+   "title_label": "失败偏多"
   }
  },
- "updated_at": "2027-01-01 09:14:54",
- "pending_recovery": {
-  "ssb_auth": "Cookie失效"
- },
+ "updated_at": "2027-01-01 09:16:20",
+ "pending_recovery": {},
  "prev_keys": [
-  "collect_failed"
+  "high_failed"
  ]
 }

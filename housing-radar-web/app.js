@@ -249,12 +249,29 @@ function defaultAnonProfile() {
     preferences: deepMerge(DEFAULT_PREFERENCES, {})
   };
 }
+function defaultCommuteCache() {
+  return {
+    geo: {}, dest: {}, drive: {}, drive2: {},
+    drive_am: {}, drive_pm: {}, drive_flat: {},
+    addr_geo: {}, addr_drive_am: {}, addr_drive_pm: {}, addr_drive_flat: {}
+  };
+}
+function clearCommuteRouteCaches(cache) {
+  cache.drive2 = {};
+  cache.drive_am = {};
+  cache.drive_pm = {};
+  cache.drive_flat = {};
+  cache.addr_drive_am = {};
+  cache.addr_drive_pm = {};
+  cache.addr_drive_flat = {};
+  return cache;
+}
 function defaultLocalSettings() {
-  return { id: null, amap_web_key: "", commute_cache: { geo: {}, dest: {}, drive: {}, drive2: {} }, commute_date: "", commute_stale: false };
+  return { id: null, amap_web_key: "", commute_cache: defaultCommuteCache(), commute_date: "", commute_stale: false };
 }
 function normalizeSettingsRow(row) {
   const s = Object.assign(defaultLocalSettings(), row || {});
-  s.commute_cache = jparse(s.commute_cache, { geo: {}, dest: {}, drive: {}, drive2: {} }) || { geo: {}, dest: {}, drive: {}, drive2: {} };
+  s.commute_cache = deepMerge(defaultCommuteCache(), jparse(s.commute_cache, {}) || {});
   return s;
 }
 function normalizeProfileRow(row) {
@@ -962,7 +979,43 @@ function periodKeyNow() {
 function bucketLabel(k) {
   if (k === "pm") return "晚高峰";
   if (k === "flat") return "平峰实时";
+  if (k === "unknown") return "时段未标记";
   return "早高峰";
+}
+function commuteRecordTime(c) {
+  if (!c) return "";
+  return [c.date || c.calc_date || "", c.at || c.calc_at || c.updated_at || ""]
+    .map(function (s) { return String(s || "").trim(); })
+    .filter(Boolean).join(" ");
+}
+function shortCommuteTime(c) {
+  const s = commuteRecordTime(c);
+  if (!s) return "";
+  const m = s.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  if (m) return m[1].slice(5) + " " + m[2];
+  return s.length > 16 ? s.slice(5, 16) : s;
+}
+function commuteTimeLabel(c, fallbackBucket) {
+  if (c && c._timeUnknown) return "旧缓存时段未标记";
+  let b = (c && (c._timeBucket || c.rush)) || fallbackBucket || "am";
+  if (b === true || b === "am") b = "am";
+  else if (b === "pm") b = "pm";
+  else if (b === false || b === "flat") b = "flat";
+  else b = fallbackBucket || "am";
+  return bucketLabel(b);
+}
+function splitProjectAddresses(address, district) {
+  let districtPrefix = "";
+  const dm0 = String(district || "").match(/^.*?区/);
+  if (dm0) districtPrefix = dm0[0];
+  return String(address || "").split(/[、,，;；\n]+/).map(function (s) { return s.trim(); })
+    .filter(Boolean).map(function (raw) {
+      const dm = raw.match(/^(.+?区)/);
+      if (dm) districtPrefix = dm[1];
+      let full = raw;
+      if (districtPrefix && !/^.+?区/.test(full)) full = districtPrefix + full;
+      return { raw: raw, full: full };
+    });
 }
 const LS_COMMUTE_VIEW = "radar_commute_view_v1";
 function getCommuteView(pref) {
@@ -983,22 +1036,46 @@ function setCommuteView(patch) {
   try { localStorage.setItem(LS_COMMUTE_VIEW, JSON.stringify({ metric: v.metric, bucket: v.bucket })); } catch (e) {}
   evaluateAll(); computeChanges(); renderAll();
 }
-// 早/晚/平峰独立缓存池；旧版 drive2 按 rush 标记兼容迁移（早高峰池绝不被非早高峰覆盖）
-function activeDriveMap(cache, bucket) {
+// 早/晚/平峰独立缓存池。旧版 drive2 只有明确 rush 标记才能进入对应时段；
+// 缺少 rush 的记录只作为“时段未知”的里程兜底，不能冒充早高峰耗时。
+function decorateDrive(c, source, bucket) {
+  let timeBucket = bucket;
+  let timeUnknown = false;
+  if (source === "drive2") {
+    if (c.rush === true || c.rush === "am") timeBucket = "am";
+    else if (c.rush === "pm") timeBucket = "pm";
+    else if (c.rush === false || c.rush === "flat") timeBucket = "flat";
+    else { timeBucket = "unknown"; timeUnknown = true; }
+  }
+  return Object.assign({}, c, { _source: source, _timeBucket: timeBucket, _timeUnknown: timeUnknown });
+}
+function activeDriveMap(cache, bucket, opts) {
+  opts = opts || {};
   const out = {};
+  const unknown = {};
   const d2 = (cache && cache.drive2) || {};
   Object.keys(d2).forEach(function (pid) {
     const c = d2[pid];
-    if (!c || c.min === undefined || c.min === null) return;
-    if (bucket === "am" && c.rush !== false) out[pid] = c;
-    else if (bucket === "pm" && c.rush === "pm") out[pid] = c;
-    else if (bucket === "flat") out[pid] = c;
+    if (!c || (c.min === undefined || c.min === null) && (c.km === undefined || c.km === null)) return;
+    let match = false;
+    if (bucket === "am" && (c.rush === true || c.rush === "am")) match = true;
+    else if (bucket === "pm" && c.rush === "pm") match = true;
+    else if (bucket === "flat" && (c.rush === false || c.rush === "flat")) match = true;
+    if (match) out[pid] = decorateDrive(c, "drive2", bucket);
+    else if (c.rush === undefined || c.rush === null) unknown[pid] = decorateDrive(c, "drive2", bucket);
   });
   const bmap = (cache && cache["drive_" + bucket]) || {};
   Object.keys(bmap).forEach(function (pid) {
     const c = bmap[pid];
-    if (c && c.min !== undefined && c.min !== null) out[pid] = c;
+    if (c && (c.min !== undefined && c.min !== null || c.km !== undefined && c.km !== null)) {
+      out[pid] = decorateDrive(c, "drive_" + bucket, bucket);
+    }
   });
+  if (opts.includeUnknownLegacy) {
+    Object.keys(unknown).forEach(function (pid) {
+      if (!out[pid]) out[pid] = unknown[pid];
+    });
+  }
   return out;
 }
 // 纯函数算档：km 模式优先按高德驾车里程；无驾车结果回退直线推定
@@ -1050,7 +1127,7 @@ function commuteForNotice(n, lv) {
     const di = resolveDestInfo(state.settings, prof.workplace || "");
     const dest = di.dest || state.amapDest;
     if (!dest) return null;
-    const driveByPid = activeDriveMap(cache, cv.bucket);
+    const driveByPid = activeDriveMap(cache, cv.bucket, { includeUnknownLegacy: true });
     const driveByName = cache.drive || {};
     // 仅可信随申办 pid 可查随申办项目/驾车缓存：已核实的门牌镜像 lv.pid，或随申办原生公告 pid。
     // 明珠 lease_home_pd 的裸 pid 与随申办数字 pid 是两套命名空间，绝不能直接拿去 state.projects 撞号。
@@ -1080,9 +1157,16 @@ function commuteForNotice(n, lv) {
     }
     let drive = null;
     if (ssbPid && driveByPid[ssbPid]) drive = driveByPid[ssbPid];
-    if (!drive && n && n.projectName && driveByName[n.projectName]) drive = driveByName[n.projectName];
-    const driveMin = drive && drive.min != null && drive.min !== "" ? Number(drive.min) : null;
+    if (!drive && n && n.projectName && driveByName[n.projectName]) {
+      drive = decorateDrive(driveByName[n.projectName], "name", cv.bucket);
+      if (drive.rush === undefined || drive.rush === null) drive._timeUnknown = true;
+    }
+    const driveTimeUnknown = !!(drive && drive._timeUnknown);
+    const driveMinRaw = drive && drive.min != null && drive.min !== "" ? Number(drive.min) : null;
+    const driveMin = driveTimeUnknown ? null : driveMinRaw;
     const driveKm = drive && drive.km != null && drive.km !== "" ? Number(drive.km) : null;
+    const addrText = (src && (src.projectLocation || src.addr)) || (n && n.projectAddress) || "";
+    const addrList = splitProjectAddresses(addrText, (src && src.projectDistrict) || noticeAddrDistrict(n));
     let straightKm = null, coordApprox = false;
     if (lon !== null && lat !== null && !isNaN(lon) && !isNaN(lat)) {
       straightKm = Math.round(haversineKm(lon, lat, dest.lng, dest.lat) * 10) / 10;
@@ -1105,21 +1189,32 @@ function commuteForNotice(n, lv) {
     return {
       tier: tr.tier, tierRank: tr.tierRank, tierEstimated: tr.tierEstimated, tierMode: tr.tierMode,
       driveMin: driveMin, driveKm: driveKm, straightKm: straightKm,
+      driveTimeUnknown: driveTimeUnknown, driveShort: shortCommuteTime(drive),
+      multiSite: addrList.length > 1, addressCount: addrList.length,
       bucket: cv.bucket, coordApprox: coordApprox, destApprox: !!di.approx
     };
   } catch (e) { return null; }
 }
+function commuteCacheSuffix(cm) {
+  const tm = cm && cm.driveShort ? " · " + cm.driveShort : "";
+  const multi = cm && cm.multiSite ? ' <span title="该项目含多个分散地址，当前仅为随申办登记代表坐标">ⓘ代表点</span>' : "";
+  return { tm: tm, multi: multi };
+}
 function noticeCommuteText(cm) {
   if (!cm) return "";
-  const bl = bucketLabel(cm.bucket || "am");
+  const bl = commuteTimeLabel(cm, cm.bucket || "am");
+  const sx = commuteCacheSuffix(cm);
   if (cm.driveMin != null) {
     if (cm.tierMode === "km" && cm.driveKm != null) {
-      return "驾车 <b>" + cm.driveKm + " km</b> / " + cm.driveMin + " 分钟（" + bl + "）";
+      return "驾车 <b>" + cm.driveKm + " km</b> / " + cm.driveMin + " 分钟（" + bl + sx.tm + "）" + sx.multi;
     }
-    return "驾车约 <b>" + cm.driveMin + " 分钟</b>" + (cm.driveKm != null ? " / " + cm.driveKm + " km" : "") + "（" + bl + "）";
+    return "驾车约 <b>" + cm.driveMin + " 分钟</b>" + (cm.driveKm != null ? " / " + cm.driveKm + " km" : "") + "（" + bl + sx.tm + "）" + sx.multi;
+  }
+  if (cm.driveKm != null && cm.driveTimeUnknown) {
+    return "驾车里程 <b>" + cm.driveKm + " km</b>（旧缓存未标时段" + sx.tm + "，耗时不按高峰使用）" + sx.multi;
   }
   if (cm.straightKm != null) {
-    return "直线约 <b>" + cm.straightKm + " km</b>" + (cm.coordApprox ? "（按区中心粗估）" : "（未算" + bl + "驾车）");
+    return "直线约 <b>" + cm.straightKm + " km</b>" + (cm.coordApprox ? "（按区中心粗估）" : "（未算" + bl + "驾车）") + sx.multi;
   }
   return "";
 }
@@ -1131,7 +1226,7 @@ async function recalcCommute(manual) {
   const pk = periodKeyNow(), pLabel = bucketLabel(pk);
   try {
     const workplace = String((state.profile && state.profile.workplace) || "").trim();
-    const cache = deepMerge({ geo: {}, dest: {}, drive: {}, drive2: {}, drive_am: {}, drive_pm: {}, drive_flat: {} }, state.settings.commute_cache || {});
+    const cache = deepMerge(defaultCommuteCache(), state.settings.commute_cache || {});
     let destLoc = cache.dest && cache.dest.name === workplace ? cache.dest.loc : "";
     if (!destLoc) {
       if (manual) msg("正在定位工作地「" + workplace + "」…");
@@ -1144,10 +1239,7 @@ async function recalcCommute(manual) {
       } else destLoc = gl[0].location;
       if (!destLoc) throw new Error("定位不到工作地，请写得更具体（带区名/路名）");
       cache.dest = { name: workplace, loc: destLoc };
-      cache.drive2 = {};
-      cache.drive_am = {};
-      cache.drive_pm = {};
-      cache.drive_flat = {};
+      clearCommuteRouteCaches(cache);
     }
     state.amapDest = parseLngLat(destLoc);
     const pids = {};
@@ -1297,7 +1389,7 @@ function evaluateAll() {
   const cache = (state.settings && state.settings.commute_cache) || {};
   const cv = getCommuteView(pref);
   const driveByName = cache.drive || {};
-  const driveByPid = activeDriveMap(cache, cv.bucket);
+  const driveByPid = activeDriveMap(cache, cv.bucket, { includeUnknownLegacy: true });
   const di = resolveDestInfo(state.settings, p.workplace);
   const dest = di.dest || state.amapDest;
   const curYear = new Date().getFullYear();
@@ -1334,9 +1426,17 @@ function evaluateAll() {
     // 通勤
     const lon = pj.lon !== undefined ? numOrNull(pj.lon) : numOrNull(pj.locationX);
     const lat = pj.lat !== undefined ? numOrNull(pj.lat) : numOrNull(pj.locationY);
-    const drive = driveByPid[pid] && driveByPid[pid].min !== undefined ? driveByPid[pid] : (driveByName[name] || null);
-    const driveMin = drive && typeof drive.min === "number" ? drive.min : (drive && drive.min !== null && drive.min !== undefined ? Number(drive.min) : null);
+    let drive = driveByPid[pid] && (driveByPid[pid].min !== undefined || driveByPid[pid].km !== undefined)
+      ? driveByPid[pid] : (driveByName[name] || null);
+    if (drive && drive._source !== "drive2" && drive._source !== "drive_" + cv.bucket) {
+      drive = decorateDrive(drive, "name", cv.bucket);
+      if (drive.rush === undefined || drive.rush === null) drive._timeUnknown = true;
+    }
+    const driveTimeUnknown = !!(drive && drive._timeUnknown);
+    const driveMinRaw = drive && typeof drive.min === "number" ? drive.min : (drive && drive.min !== null && drive.min !== undefined ? Number(drive.min) : null);
+    const driveMin = driveTimeUnknown ? null : driveMinRaw;
     const driveKm = drive && drive.km !== null && drive.km !== undefined ? Number(drive.km) : null;
+    const addrList = splitProjectAddresses(pj.projectLocation || "", district);
     const straightKm = (lon !== null && lat !== null && dest) ? Math.round(haversineKm(lon, lat, dest.lng, dest.lat) * 10) / 10 : null;
     const tierRes = computeCommuteTier(driveMin, driveKm, straightKm, pref, cv.metric);
     const tier = tierRes.tier, tierRank = tierRes.tierRank, tierEstimated = tierRes.tierEstimated, tierMode = tierRes.tierMode;
@@ -1382,7 +1482,12 @@ function evaluateAll() {
       photo: planIds.length ? photoSrc(planIds[0]) : (imageIds.length ? photoSrc(imageIds[0]) : (d.photo_url || null)), liveAt: d.live_at || d.detail_fetched_at || pj.live_at || "",
       tel: pj.projectTel || pj.districtTel || "", sourceUrl: row.source_url || pj.sourceUrl || "",
       lon: lon, lat: lat, metro: (pj.metro && pj.metro.join("、")) || pj.metro_line || "", station: pj.station || "",
-      straightKm: straightKm, destApprox: di.approx, driveMin: driveMin, driveKm: driveKm, tier: tier, tierRank: tierRank, tierEstimated: tierEstimated,
+      straightKm: straightKm, destApprox: di.approx, driveMin: driveMin, driveKm: driveKm,
+      driveTimeUnknown: driveTimeUnknown, driveShort: shortCommuteTime(drive),
+      driveTimeLabel: commuteTimeLabel(drive, cv.bucket),
+      multiSite: addrList.length > 1, addressCount: addrList.length,
+      addressList: addrList.map(function (a) { return a.full; }),
+      tier: tier, tierRank: tierRank, tierEstimated: tierEstimated,
       builtYear: builtYear, age: age, builtSource: by ? { url: by.source_url, date: by.source_date } : null,
       targetOk: targetOk, excluded: excluded, coreOk: coreOk,
       areaState: areaState, rentState: rentState, ageState: ageState, availState: availState,
@@ -1522,10 +1627,17 @@ function availBadge(x) {
   return '<span class="badge">满租 · 轮候 ' + (x.wait === null ? "?" : x.wait) + ' 人</span>';
 }
 function commuteTxt(x) {
-  const bl = bucketLabel(x.commuteBucket || "am");
-  if (x.driveMin !== null) return "驾车约 <b>" + x.driveMin + " 分钟</b> / " + (x.driveKm === null ? "?" : x.driveKm) + " km <i>（" + bl + "）</i>";
-  if (x.straightKm !== null) return "直线 <b>" + x.straightKm + " km</b>（未算此口径驾车）";
-  return "通勤待算";
+  const bl = x.driveTimeLabel || commuteTimeLabel(x, x.commuteBucket || "am");
+  const tm = x.driveShort ? " · " + x.driveShort : "";
+  const multi = x.multiSite ? ' <span title="该项目含 ' + x.addressCount + ' 个分散地址，当前仅为随申办登记代表坐标，不代表具体门牌">ⓘ代表点</span>' : "";
+  if (x.driveMin !== null && x.driveMin !== undefined) {
+    return "驾车约 <b>" + x.driveMin + " 分钟</b> / " + (x.driveKm === null ? "?" : x.driveKm) + " km <i>（" + bl + tm + "）</i>" + multi;
+  }
+  if (x.driveKm !== null && x.driveKm !== undefined && x.driveTimeUnknown) {
+    return "驾车里程 <b>" + x.driveKm + " km</b> <i>（旧缓存未标时段" + tm + "，耗时不按高峰使用）</i>" + multi;
+  }
+  if (x.straightKm !== null) return "直线 <b>" + x.straightKm + " km</b>（未算此口径驾车）" + multi;
+  return "通勤待算" + multi;
 }
 function areaTxt(x) {
   const a = rangeTxt(x.areaLow, x.areaHigh, "㎡");
@@ -1691,7 +1803,7 @@ function renderRec() {
   $("commuteMetricSel").value = cv.metric;
   $("commuteBucketSel").value = cv.bucket;
   $("commuteMetaNote").innerHTML = esc(bucketLabel(cv.bucket)) + ' 已算 <b>' + driveN + '</b> 个' +
-    (metaCur.calc_date ? '（' + esc(metaCur.calc_date + " " + (metaCur.at || "")) + '）' : '（暂无此口径记录，可点重算）') +
+    (commuteRecordTime(metaCur) ? '（最近计算 ' + esc(commuteRecordTime(metaCur)) + '；为请求当时路况，非未来高峰预测）' : '（暂无此口径记录，可点重算）') +
     ' ｜ 早:' + amN + ' · 晚:' + pmN + ' · 平:' + flN;
 
   const notice = [];
@@ -1699,7 +1811,7 @@ function renderRec() {
     notice.push('未配置高德 Key：当前按<b>直线距离</b>粗排；去「设置」填 Key 后可算驾车分钟/公里并切换口径。');
   } else {
     notice.push('当前分档：<b>' + (cv.metric === "km" ? "驾车公里数（≤" + (pref.tier1_max_km || 20) + "/" + (pref.tier2_max_km || 30) + "/" + (pref.tier3_max_km || 40) + "km）" : "驾车分钟（≤" + pref.tier1_max_min + "/" + pref.tier2_max_min + "/" + pref.tier3_max_min + "分钟）") + '</b>，口径 <b>' + esc(bucketLabel(cv.bucket)) + '</b>（已算 ' + driveN + ' 个）。' +
-      '早晚高峰隔离：07:30–09:30 重算只写早高峰、17:00–19:30 只写晚高峰、其余时段只写平峰，互不覆盖。');
+      '早晚高峰隔离：工作日 07:30–09:30 重算只写早高峰、17:00–19:30 只写晚高峰、其余时段只写平峰，互不覆盖；接口反映的是重算当时路况，不是未来日期的高峰预测，法定节假日需在真实工作日高峰手动重算。');
   }
   notice.push('上新优先：<b>预告/新发现</b>和<b>近 14 天上线捡漏</b>排最前；「大变化」只看 0→有房、放量、降价、轮候大降。老项目没人排队（轮候≤3 人）的标「低轮候·留意硬伤」并降权。' +
     ' <button type="button" data-act="go-launch" style="padding:2px 8px;font-size:12px;margin-left:4px">看上新预告（共 ' + ns.total + ' 条）</button>');
@@ -2508,7 +2620,9 @@ function renderSettings() {
   const amN = Object.keys(activeDriveMap(cache, "am")).length, pmN = Object.keys(activeDriveMap(cache, "pm")).length, flN = Object.keys(activeDriveMap(cache, "flat")).length;
   const amM = cache.meta_am || {}, pmM = cache.meta_pm || {}, flM = cache.meta_flat || {};
   $("amapMask").innerHTML = (s.amap_web_key ? ('已保存个人 Key：<b>' + esc(maskKey(s.amap_web_key)) + '</b>，存在 ' + (isCloudMode() ? '云账号 settings 表' : '当前浏览器 localStorage') + '。') : '未配置个人高德 Key，当前用页面预估/直线粗排。') +
-    ' 已缓存算路：早高峰 ' + amN + ' 个' + (amM.updated_at ? '（算于 ' + esc(amM.updated_at) + '）' : '') + '、晚高峰 ' + pmN + ' 个' + (pmM.updated_at ? '（算于 ' + esc(pmM.updated_at) + '）' : '') + '、平峰 ' + flN + ' 个' + (flM.updated_at ? '（算于 ' + esc(flM.updated_at) + '）' : '') + '。';
+    ' 已缓存算路：早高峰 ' + amN + ' 个' + (commuteRecordTime(amM) ? '（算于 ' + esc(commuteRecordTime(amM)) + '）' : '') +
+      '、晚高峰 ' + pmN + ' 个' + (commuteRecordTime(pmM) ? '（算于 ' + esc(commuteRecordTime(pmM)) + '）' : '') +
+      '、平峰 ' + flN + ' 个' + (commuteRecordTime(flM) ? '（算于 ' + esc(commuteRecordTime(flM)) + '）' : '') + '。';
   const ownYears = state.customBuildYears || [];
   $("tableBuildYears").innerHTML = ownYears.length ? ownYears.map(function (b) {
     return '<div class="kv"><span>' + esc(b.project_name || "未命名") + '</span><span><b>' + (b.built_year || "—") + '</b> 年' +
@@ -2592,6 +2706,139 @@ function openPdDetail(pid) {
   $("detailPanel").innerHTML = html;
   $("detailMask").classList.remove("hidden");
   document.body.style.overflow = "hidden";
+}
+
+function latestAddrCommute(cache, pid) {
+  let best = null, bestBucket = "";
+  ["am", "pm", "flat"].forEach(function (b) {
+    const map = cache["addr_drive_" + b] || {};
+    const rec = map[pid];
+    if (rec && (!best || commuteRecordTime(rec) > commuteRecordTime(best))) {
+      best = rec;
+      bestBucket = b;
+    }
+  });
+  return best ? { bucket: bestBucket, rec: best } : null;
+}
+function addrCommuteResultHtml(pid, pj) {
+  const addrs = splitProjectAddresses(pj.projectLocation || "", pj.projectDistrict || "");
+  if (addrs.length < 2) return "";
+  const cache = (state.settings && state.settings.commute_cache) || {};
+  const hit = latestAddrCommute(cache, pid);
+  if (!hit) {
+    return '<div class="note">尚未逐地址计算。点击下方按钮后，会逐个地理编码并按高德请求当时的实时路况计算；不会预测未来某个工作日的早高峰。</div>';
+  }
+  const rec = hit.rec;
+  const items = Array.isArray(rec.items) ? rec.items : [];
+  const mins = items.map(function (x) { return Number(x && x.min); }).filter(function (n) { return !isNaN(n) && n > 0; });
+  const summary = mins.length
+    ? "成功 " + mins.length + "/" + items.length + " 个；最快约 <b>" + Math.min.apply(null, mins) + "</b> 分钟，最慢约 <b>" + Math.max.apply(null, mins) + "</b> 分钟。"
+    : "本轮未取得有效驾车结果。";
+  const rows = items.map(function (it) {
+    const val = it && !it.fail && it.min != null
+      ? "<b>" + esc(it.min) + " 分钟</b> / " + esc(it.km == null ? "?" : it.km) + " km"
+      : '<span class="note">未算成（可稍后重试）</span>';
+    return "<span>" + esc(it.addr || "") + '</span><span>' + val + "</span>";
+  }).join("");
+  return '<div class="note" style="margin-bottom:6px">计算时间：' + esc(commuteRecordTime(rec) || "未记录") +
+    "（" + esc(bucketLabel(rec.rush || hit.bucket)) + "请求当时路况）。" + summary + "</div>" +
+    '<div class="kv addr-commute-grid" style="max-height:280px;overflow:auto;padding-right:4px">' + rows + "</div>";
+}
+function addrCommuteBlock(pid, pj) {
+  const addrs = splitProjectAddresses(pj.projectLocation || "", pj.projectDistrict || "");
+  if (addrs.length < 2) return "";
+  return "<h3>分地址通勤核算</h3>" +
+    '<div class="note">该项目由 <b>' + addrs.length + '</b> 个分散地址聚合，主卡片通勤只对应随申办登记的代表坐标，不能代表所有门牌。以下按具体地址逐个计算；在管家确认实际房源门牌前，仅供板块间比较。</div>' +
+    '<div id="addrCommuteBox">' + addrCommuteResultHtml(pid, pj) + "</div>" +
+    '<div class="item-actions" style="margin-top:8px">' +
+      '<button type="button" class="primary" data-act="calc-addr-commute" data-pid="' + esc(pid) + '">按当前实时路况逐地址重算</button>' +
+    "</div>";
+}
+async function calcAddressCommute(pid, btn) {
+  const key = state.settings && state.settings.amap_web_key;
+  if (!key) { msg("未配置高德 Web服务 Key，无法逐地址算路。", true); return; }
+  const pj = state.projects[pid];
+  if (!pj) return;
+  const workplace = String((state.profile && state.profile.workplace) || "").trim();
+  if (!workplace) { alert("请先在偏好设置中填写工作地。"); return; }
+  const oldText = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "正在逐地址地理编码/算路…"; }
+  try {
+    const cache = deepMerge(defaultCommuteCache(), state.settings.commute_cache || {});
+    let destLoc = cache.dest && cache.dest.name === workplace ? cache.dest.loc : "";
+    if (!destLoc) {
+      let j = await amapCall("v3/geocode/geo", { address: workplace, city: "上海" }, key);
+      let gl = j.geocodes || [];
+      if (!gl.length) {
+        j = await amapCall("v3/place/text", { keywords: workplace, city: "上海", citylimit: "true", offset: "1" }, key);
+        const pois = j.pois || [];
+        if (pois.length && pois[0].location) destLoc = pois[0].location;
+      } else {
+        destLoc = gl[0].location;
+      }
+      if (!destLoc) throw new Error("定位不到工作地，请写得更具体（带区名/路名）");
+      cache.dest = { name: workplace, loc: destLoc };
+      clearCommuteRouteCaches(cache);
+    }
+    const addrs = splitProjectAddresses(pj.projectLocation || "", pj.projectDistrict || "");
+    if (addrs.length < 2) return;
+    const geoAll = cache.addr_geo || {};
+    const geoMap = geoAll[pid] || {};
+    for (let i = 0; i < addrs.length; i++) {
+      const full = addrs[i].full;
+      if (!geoMap[full] || (!geoMap[full].loc && !geoMap[full].fail)) {
+        try {
+          const gj = await amapCall("v3/geocode/geo", { address: full, city: "上海" }, key);
+          const g = (gj.geocodes || [])[0];
+          if (g && g.location) geoMap[full] = { loc: g.location, date: todayStr(), at: hmNow() };
+          else geoMap[full] = { fail: true, date: todayStr(), at: hmNow() };
+        } catch (e) {
+          if (String(e.message).indexOf("配额") >= 0) throw e;
+          geoMap[full] = { fail: true, date: todayStr(), at: hmNow() };
+        }
+      }
+    }
+    geoAll[pid] = geoMap;
+    cache.addr_geo = geoAll;
+    const itemMap = {};
+    const entries = [];
+    addrs.forEach(function (a) {
+      itemMap[a.full] = { addr: a.full, km: null, min: null, fail: true };
+      if (geoMap[a.full] && geoMap[a.full].loc) entries.push({ full: a.full, loc: geoMap[a.full].loc });
+    });
+    for (let i = 0; i < entries.length; i += 90) {
+      const chunk = entries.slice(i, i + 90);
+      const origins = chunk.map(function (e) { return e.loc; }).join("|");
+      const j = await amapCall("v3/distance", { origins: origins, destination: destLoc, type: "1" }, key);
+      (j.results || []).forEach(function (r) {
+        const idx = Number(r.origin_id) - 1;
+        if (idx >= 0 && idx < chunk.length && r.distance && r.duration) {
+          const it = itemMap[chunk[idx].full];
+          it.km = Math.round(Number(r.distance) / 100) / 10;
+          it.min = Math.round(Number(r.duration) / 60);
+          it.fail = false;
+        }
+      });
+    }
+    const okCount = addrs.filter(function (a) { return !itemMap[a.full].fail; }).length;
+    const pk = periodKeyNow();
+    const rec = {
+      date: todayStr(), at: hmNow(), rush: pk, dest: destLoc,
+      total: addrs.length, ok: okCount,
+      items: addrs.map(function (a) { return itemMap[a.full]; })
+    };
+    cache["addr_drive_" + pk] = cache["addr_drive_" + pk] || {};
+    cache["addr_drive_" + pk][pid] = rec;
+    const saveErr = await saveSettingsPatch({ commute_cache: cache, commute_stale: false });
+    if (saveErr) throw saveErr;
+    const box = $("addrCommuteBox");
+    if (box) box.innerHTML = addrCommuteResultHtml(pid, pj);
+    msg("分地址通勤已按当前实时路况计算 " + okCount + "/" + addrs.length + " 个。", false);
+  } catch (e) {
+    msg("分地址算路失败：" + (e && e.message ? e.message : e), true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = oldText; }
+  }
 }
 
 function openDetail(pid, key, nameHint) {
@@ -2685,6 +2932,7 @@ function openDetail(pid, key, nameHint) {
       (winRows.length ? '<span>供应/受理窗口</span><span>' + winRows.join("<br>") + '</span>' : '<span>供应/受理窗口</span><span>未标注（以随申办实时为准）</span>') +
       '<span>明细拉取时间</span><span>' + esc(cur.liveAt || dCur.live_at || pj.live_at || "—") + '（当前户型余量/轮候的实际上次拉取时间；项目页信息更新于 ' + esc(pj.live_at || "—") + '）</span>' +
     '</div>' +
+    addrCommuteBlock(pid, pj) +
     galleryHtml +
     '<h3>全部户型与实时余量</h3>' + dtRows +
     '<h3>配套设施</h3><div class="fac-grid">' + facHtml + '</div>' +
@@ -3054,11 +3302,8 @@ function bindEvents() {
   };
   $("btnResetCommute").onclick = async function () {
     if (!confirm("确定清空全部早高峰 / 晚高峰 / 平峰驾车缓存吗？（高德 Key 保留）")) return;
-    const cache = deepMerge({ geo: {}, dest: {}, drive: {}, drive2: {}, drive_am: {}, drive_pm: {}, drive_flat: {} }, (state.settings && state.settings.commute_cache) || {});
-    cache.drive2 = {};
-    cache.drive_am = {};
-    cache.drive_pm = {};
-    cache.drive_flat = {};
+    const cache = deepMerge(defaultCommuteCache(), (state.settings && state.settings.commute_cache) || {});
+    clearCommuteRouteCaches(cache);
     cache.meta_am = {}; cache.meta_pm = {}; cache.meta_flat = {};
     const err = await saveSettingsPatch({ commute_cache: cache, commute_stale: true });
     if (err) { $("keyMsg").textContent = err.message; return; }
@@ -3185,6 +3430,7 @@ function bindEvents() {
     if (act === "close-detail") { closeDetail(); return; }
     if (act === "close-login") { closeLoginModal(); return; }
     if (act === "recalc-commute") { e.preventDefault(); recalcCommute(true); return; }
+    if (act === "calc-addr-commute") { e.preventDefault(); await calcAddressCommute(t.getAttribute("data-pid"), t); return; }
     if (act === "go-launch") { e.preventDefault(); switchTab("launch"); return; }
     if (act === "del-year") {
       const idStr = String(t.getAttribute("data-id") || "");

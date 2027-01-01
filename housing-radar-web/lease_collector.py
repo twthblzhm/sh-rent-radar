@@ -410,6 +410,78 @@ def fetch_ssb_list(cookie):
     return ssb.fetch_list(clean_cookie(cookie))
 
 
+def _notice_sem_key(name, supply_date):
+    """预告跨来源去重键：TF 镜像没有 noticeId，只能用归一化项目名+供应日。"""
+    norm = re.sub(r"[\s（）()【】\[\]·・,，。.\-]", "", clean(name or ""))
+    return "%s|%s" % (norm, str(supply_date or "")[:10])
+
+
+def parse_tf_notice_html(html_text):
+    """解析 lease.tfworks.cn 首页公开的「随申办·供应预告」表。
+
+    TF 未提供预告 JSON 接口，首页 HTML 由上游服务端渲染；未登录也能看到该摘要表。
+    返回字段对齐 getNotice 原始行，_via=tf_html 仅用于来源标记，不参与推送主键。
+    """
+    if not html_text or 'id="sec-notice"' not in html_text:
+        return []
+    seg = html_text.split('id="sec-notice"', 1)[1]
+    seg = re.split(r'id="sec-(?:ssb|pd|trend|chg|all)"', seg, maxsplit=1)[0]
+    tbody = re.search(r"<tbody[^>]*>([\s\S]*?)</tbody>", seg, re.I)
+    block = tbody.group(1) if tbody else seg
+    rows = []
+    for tr in re.findall(r"<tr[^>]*>([\s\S]*?)</tr>", block, re.I):
+        cells = [clean(x) for x in re.findall(r"<t[dh][^>]*>([\s\S]*?)</t[dh]>", tr, re.I)]
+        if len(cells) < 6:
+            continue
+        name = re.sub(r"^[\s🆕*]+", "", cells[0]).strip()
+        date = cells[1].strip()
+        if not name or name == "项目" or "计划供应日" in cells[1]:
+            continue
+        if not re.search(r"[一-龥A-Za-z0-9]", name):
+            continue
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
+            date = ""
+        rows.append({
+            "noticeId": "",
+            "projectName": name,
+            "planSupplyDate": date,
+            "planRentLevel": cells[2],
+            "projectAddress": cells[3],
+            "contact": cells[4],
+            "orgName": cells[5],
+            "_via": "tf_html",
+        })
+    return rows
+
+
+def merge_notice_raw(*groups):
+    """按 项目名+供应日 合并多组原始预告；先传入的组优先保留 noticeId 等富字段。"""
+    merged = []
+    index = {}
+    for group in groups:
+        for n in group or []:
+            if not isinstance(n, dict):
+                continue
+            key = _notice_sem_key(n.get("projectName"), n.get("planSupplyDate"))
+            if key == "|":
+                continue
+            if key in index:
+                base = merged[index[key]]
+                for k, v in n.items():
+                    if k == "_via":
+                        continue
+                    if v not in (None, "", [], {}) and base.get(k) in (None, "", [], {}):
+                        base[k] = v
+                # 缓存行可能缺 noticeId，后到的原生/镜像行若有 ID 则补上
+                if not base.get("noticeId") and n.get("noticeId"):
+                    base["noticeId"] = n["noticeId"]
+                continue
+            index[key] = len(merged)
+            item = dict(n)
+            merged.append(item)
+    return merged
+
+
 def norm_ssb_notice(n, projects):
     """把随申办原生 getNotice 行统一成前端预告卡片结构，并尽量回挂本地项目 ID。"""
     name = clean(n.get("projectName") or "")
@@ -452,6 +524,7 @@ def norm_ssb_notice(n, projects):
         "projectTarget": n.get("projectTargetValue") or "",
         "introduction": n.get("introduction") or "",
         "status": "供应预告", "source": "ssb_notice", "url": url,
+        "via": "tf_mirror" if n.get("_via") == "tf_html" else "ssb_native",
     }
 
 
@@ -1317,6 +1390,7 @@ def main():
     universe = {}
     home = {"ssb": {}, "pd": {}, "trend": []}
     ssb_notices, ssb_list_count, ssb_status, native_rows = [], 0, "no_cookie", []
+    tf_notices = []
     native_list_ok = False
     cached_pids = sorted(os.path.basename(f)[3:-5] for f in os.listdir(LEASE_DIR) if re.match(r"dt_\d+\.json$", f))
     if args.use_cache:
@@ -1349,6 +1423,9 @@ def main():
         universe = discover_projects(api, home)
         print("    首页：随申办 %d + 明珠在线 %d；趋势 %d 天；并集 %d（本地缓存 %d）" % (
             len(home["ssb"]), len(home["pd"]), len(home["trend"]), len(universe), len(cached_pids)))
+        tf_notices = parse_tf_notice_html(html_text)
+        if tf_notices:
+            print("    TF 首页预告表：%d 条（Cookie 缺失/失效时作为镜像兜底）" % len(tf_notices))
         # 随申办原生接口（Cookie）：供应预告 + 官方项目清单，补上 lease 首页尚未收录的新上架项目
         cookie = clean_cookie(os.environ.get("SSB_COOKIE", ""))
         if cookie:
@@ -1382,8 +1459,11 @@ def main():
                         ref["district"] = x.get("districtName") or ""
                     if not ref.get("tel"):
                         ref["tel"] = x.get("projectTel") or ""
+                native_notice_count = len(ssb_notices)
+                if not ssb_notices and tf_notices:
+                    ssb_notices = tf_notices
                 print("    随申办原生：getNotice %d 条；getProjectList %d 条（新增未上架项目 %d 个）" % (
-                    len(ssb_notices), ssb_list_count, added_native))
+                    native_notice_count, ssb_list_count, added_native))
                 save_json(os.path.join(DATA, "ssb_notices_cache.json"),
                           {"fetched_at": live_at, "list_count": ssb_list_count, "notices": ssb_notices})
             except Exception as exc:
@@ -1397,6 +1477,15 @@ def main():
                     print("    随申办原生失败，沿用缓存预告 %d 条（抓取于 %s）" % (len(ssb_notices), cached.get("fetched_at")))
                 else:
                     print("    随申办原生接口失败：%s" % ssb_status)
+                before_merge = len(ssb_notices)
+                ssb_notices = merge_notice_raw(ssb_notices, tf_notices)
+                if tf_notices and len(ssb_notices) > before_merge:
+                    ssb_status += "|+tf"
+                    print("    TF 首页预告表补充 %d 条（合并后 %d 条）" % (
+                        len(ssb_notices) - before_merge, len(ssb_notices)))
+        if not cookie and tf_notices:
+            ssb_notices = tf_notices
+            print("    未配置 SSB_COOKIE，使用 TF 首页预告表 %d 条作为供应预告" % len(tf_notices))
     if args.max_projects:
         universe = dict(list(universe.items())[:args.max_projects])
     ssb_pids = [pid for pid, ref in universe.items() if ref.get("src") in ("随申办", "ssb") or not ref.get("src")]

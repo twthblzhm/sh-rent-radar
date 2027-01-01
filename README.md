@@ -36,6 +36,7 @@
 - 运行命令：`python -u lease_collector.py --once --smart --comments-fast --photos --workers 4 --skip-db-rows`。
 - **首页安全护栏**：仅当 `logged_in is True` 且首页解析出随申办项目数 **≥800** 才继续；否则写 `status/ci_status.json`（`status: "aborted_guard"`，含中文 `guard_message`）并以退出码 **2** 中止，不写快照、不更新原生基线、不部署。
 - **数据时间如实标注**：可租/轮候来自 lease `/api/doortypes` 明细（`rentFlatNum`/`turnPersonNum`/`onlineFlatNum`），只有本轮新拉的项目 `live_at` 才是本轮时间；复用缓存项目卡片显示「拉取于 HH:MM」上次实际拉取时间，不再统一显示「实时」。
+- **供应预告兜底**：随申办 `getNotice` 仍是首选富字段源；未配置 `SSB_COOKIE` 或原生接口失效时，解析 lease 首页公开的「随申办·供应预告」表（项目/计划供应日/租金/地址/电话/运营单位），按归一化项目名+供应日与上次原生缓存合并去重，尽量保留 `noticeId`，避免同一预告在 Cookie 恢复前后产生不同推送键。
 - **`--smart` 触发（轮候与可租同权）**：无明细缓存、首页在线套数变化、原生 `rentFlatNum`/`turnPersonNum`/`onlineFlatNum`/`rentLow` 同源对比上一轮 `native_state` 变化都会触发 lease 明细重拉；其余项目按最久未拉取每轮轮转 120 个（`kz` 解析为空不触发全量），超 6 小时全量兜底一次。
 - **快照保留**：`write_snapshot` 前自动裁剪 SQLite，保留最近 5 轮 + 最近 7 个自然日每天最早一轮（保留「今日早间」基准），裁剪后 `VACUUM` 防膨胀。
 

@@ -1,1 +1,69 @@
-{"snap_at": "2027-01-02 04:56", "prev_snap_at": "2027-01-01 20:59", "projects": 1056, "door_types": 1816, "pd_projects": 70, "trend_days": 74, "photos_total": 7049, "failed_projects": 11, "from_cache": 986, "refreshed_count": 0, "stale_fallback": 0, "refresh_reasons": {"skipped_ssb_auth": 997}, "refresh_label": "随申办原生鉴权未通过（Cookie失效/未配置），跳过 997 个项目的明细强拉，直接读缓存；更新 Cookie 后自动恢复", "changes": 0, "delta": {"added_dt": 0, "removed_dt": 0, "rent_flat_up": 0, "rent_flat_down": 0, "rent_flat_zero_to_pos": 0, "turn_up": 0, "turn_down": 0, "rent_changed": 0, "project_fields": 0, "new_projects": 0, "detail_changes": 0}, "db_rows_file": "", "db_rows": 0, "extras": {"projects": 1056, "door_types": 1816, "pd_projects": 70, "ssb_projects": 986, "trend_days": 74, "comments": 5, "photos": 7049, "refreshed_count": 0, "from_cache": 986, "stale_fallback": 0, "refresh_reasons": {"skipped_ssb_auth": 997}, "refresh_label": "随申办原生鉴权未通过（Cookie失效/未配置），跳过 997 个项目的明细强拉，直接读缓存；更新 Cookie 后自动恢复"}, "ssb_notice_status": "error:随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE|cache@2027-01-01 18:30", "ssb_status": "error:随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE|cache@2027-01-01 18:30", "ssb_status_label": "随申办 Cookie 已失效或鉴权失败（请在仓库 Secrets 更新 SSB_COOKIE）", "snapshots": ["2026-12-29 11:59", "2026-12-30 00:45", "2026-12-31 02:35", "2026-12-31 21:44", "2027-01-01 00:34", "2027-01-01 06:44", "2027-01-01 08:53", "2027-01-01 10:29", "2027-01-01 11:13", "2027-01-01 11:52", "2027-01-01 20:59", "2027-01-02 04:56"]}
+{
+ "snap_at": "2027-01-02 04:56",
+ "prev_snap_at": "2027-01-01 20:59",
+ "projects": 1056,
+ "door_types": 1816,
+ "pd_projects": 70,
+ "trend_days": 74,
+ "photos_total": 7049,
+ "failed_projects": 11,
+ "from_cache": 986,
+ "refreshed_count": 0,
+ "stale_fallback": 0,
+ "refresh_reasons": {
+  "skipped_ssb_auth": 997
+ },
+ "refresh_label": "随申办原生鉴权未通过（Cookie失效/未配置），跳过 997 个项目的明细强拉，直接读缓存；更新 Cookie 后自动恢复",
+ "changes": 0,
+ "delta": {
+  "added_dt": 0,
+  "removed_dt": 0,
+  "rent_flat_up": 0,
+  "rent_flat_down": 0,
+  "rent_flat_zero_to_pos": 0,
+  "turn_up": 0,
+  "turn_down": 0,
+  "rent_changed": 0,
+  "project_fields": 0,
+  "new_projects": 0,
+  "detail_changes": 0
+ },
+ "db_rows_file": "",
+ "db_rows": 0,
+ "extras": {
+  "projects": 1056,
+  "door_types": 1816,
+  "pd_projects": 70,
+  "ssb_projects": 986,
+  "trend_days": 74,
+  "comments": 5,
+  "photos": 7049,
+  "refreshed_count": 0,
+  "from_cache": 986,
+  "stale_fallback": 0,
+  "refresh_reasons": {
+   "skipped_ssb_auth": 997
+  },
+  "refresh_label": "随申办原生鉴权未通过（Cookie失效/未配置），跳过 997 个项目的明细强拉，直接读缓存；更新 Cookie 后自动恢复"
+ },
+ "ssb_notice_status": "error:随申办会话失效或鉴权失败：https://zwdtuser.sh.gov.cn/uc/login/login.jsp（Cookie 可能已失效，请在 Secrets/本机环境更新 SSB_COOKIE|cache@2027-01-01 18:30",
+ "ssb_status": "ok",
+ "ssb_status_label": "正常（随申办 Cookie 有效）",
+ "snapshots": [
+  "2026-12-29 11:59",
+  "2026-12-30 00:45",
+  "2026-12-31 02:35",
+  "2026-12-31 21:44",
+  "2027-01-01 00:34",
+  "2027-01-01 06:44",
+  "2027-01-01 08:53",
+  "2027-01-01 10:29",
+  "2027-01-01 11:13",
+  "2027-01-01 11:52",
+  "2027-01-01 20:59",
+  "2027-01-02 04:56"
+ ],
+ "degraded": true,
+ "degraded_reason": "lease.tfworks.cn 采集失败，本轮冻结最后完整快照（2027-01-02 04:56）的房源/户型/轮候，仅实时刷新随申办供应预告；源站恢复后下一轮自动回到全量采集。",
+ "detail_cache_at": "2027-01-02 04:56"
+}

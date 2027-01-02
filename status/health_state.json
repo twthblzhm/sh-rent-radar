@@ -1,17 +1,17 @@
 {
  "active": {
-  "ssb_auth": {
-   "first": "2027-01-02 10:07:22",
+  "high_failed": {
+   "first": "2027-01-02 12:32:04",
    "count": 1,
    "alerts_sent": 0,
    "next_alert_at": 3,
-   "last": "2027-01-02 10:07:22",
-   "title_label": "Cookie失效"
+   "last": "2027-01-02 12:32:04",
+   "title_label": "失败偏多"
   }
  },
- "updated_at": "2027-01-02 10:07:22",
+ "updated_at": "2027-01-02 12:32:04",
  "pending_recovery": {},
  "prev_keys": [
-  "ssb_auth"
+  "high_failed"
  ]
 }
